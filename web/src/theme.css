@@ -1,0 +1,38 @@
+/*
+ * Design-Tokens – Marke hier anpassen (Farben, Radius, Schrift).
+ * Produktname/Untertitel kommen aus der Server-Konfiguration (APP_NAME, APP_TAGLINE).
+ */
+:root {
+  --brand-navy-950: #0a1422;
+  --brand-navy-900: #0e1a2b;
+  --brand-navy-800: #15243a;
+  --brand-navy-700: #1e3150;
+  --brand-navy-600: #2b4369;
+  --brand-gold-500: #c9a24b;   /* Akzent auf dunklem Grund */
+  --brand-gold-400: #d9b867;
+  --brand-gold-700: #86651c;   /* Gold-Text auf hellem Grund (Kontrast ≥ 4.5:1) */
+  --brand-gold-50:  #fbf6e9;
+
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --border: #e1e5ec;
+  --border-strong: #c9d0db;
+  --text: #17212f;
+  --text-2: #4a5568;
+  --text-3: #6b7587;
+  --focus: #2f6fdb;
+
+  --ok: #1e7a4f;      --ok-bg: #e8f5ee;
+  --warn: #9a5b00;    --warn-bg: #fdf3e2;
+  --danger: #b4232f;  --danger-bg: #fcecee;
+  --info: #24589e;    --info-bg: #eaf1fb;
+  --neutral-bg: #eef1f5;
+
+  --radius: 10px;
+  --radius-sm: 7px;
+  --shadow-sm: 0 1px 2px rgba(14, 26, 43, 0.06);
+  --shadow-md: 0 8px 28px rgba(14, 26, 43, 0.16);
+  --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sidebar-w: 236px;
+}

@@ -16,6 +16,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import type { AppContext } from './context.js';
+import { getMeta } from './db/connection.js';
 import { HttpError, errorHandler, h, parse } from './lib/http.js';
 import { normalizeEmail } from './lib/normalize.js';
 import { activitiesRouter, appointmentsRouter, tasksRouter } from './routes/activities.js';
@@ -72,6 +73,18 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
       if (t) destroySession(db, t);
       res.clearCookie(SESSION_COOKIE, { path: '/' });
       res.json({ ok: true });
+    }),
+  );
+  /** Öffentlich: Name/Modus für die Anmeldeseite. Demo-Zugänge nur in einer Demo-Datenbank. */
+  api.get(
+    '/auth/config',
+    h((_req, res) => {
+      const mode = getMeta(db, 'mode') ?? 'unbekannt';
+      const demoAccounts =
+        mode === 'demo'
+          ? (db.prepare('SELECT email, name, role FROM users WHERE active = 1 ORDER BY id').all() as { email: string; name: string; role: string }[])
+          : [];
+      res.json({ name: ctx.config.appName, tagline: ctx.config.appTagline, mode, demoAccounts, demoPassword: mode === 'demo' ? 'demo-passwort' : null });
     }),
   );
   api.get(

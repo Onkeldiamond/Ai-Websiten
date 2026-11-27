@@ -10,7 +10,8 @@ const userCount = (db.prepare('SELECT COUNT(*) n FROM users').get() as { n: numb
 
 const app = createApp(
   { db, config: cfg, now: () => new Date() },
-  { staticDir: process.env.NODE_ENV === 'production' ? path.resolve('dist') : undefined },
+  // Gebaute Oberfläche (npm run build) wird mit ausgeliefert, sofern vorhanden.
+  { staticDir: path.resolve('dist') },
 );
 
 app.listen(cfg.port, () => {
