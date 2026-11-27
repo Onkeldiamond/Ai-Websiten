@@ -3,15 +3,45 @@
 export const ROLES = { admin: 'Administrator', teamleiter: 'Teamleiter', partner: 'Vertriebspartner' } as const;
 
 export const CONTACT_SOURCES = {
-  webinar: 'Webinar',
+  webseite: 'Webseite',
+  meta_ads: 'Meta Ads',
+  produkt_webinar: 'Produkt-Webinar',
+  karriere_webinar: 'Karriere-Webinar',
   empfehlung: 'Empfehlung',
   eigenkontakt: 'Eigener Kontakt',
-  social_media: 'Social Media',
-  landingpage: 'Landingpage / Formular',
   veranstaltung: 'Veranstaltung',
   import: 'Import',
   sonstiges: 'Sonstiges',
+  // ältere Schlüssel aus Version 1 (bleiben gültig)
+  webinar: 'Webinar (allgemein)',
+  social_media: 'Social Media',
+  landingpage: 'Landingpage / Formular',
 } as const;
+
+/** Quellen, die der zentrale Eingang beispielhaft simuliert. */
+export const INTAKE_SOURCES = ['webseite', 'meta_ads', 'produkt_webinar', 'karriere_webinar', 'empfehlung'] as const;
+
+/** Karrierestufe – beschreibend, unabhängig von Rolle, Teamzuordnung und Rechten. */
+export const CAREER_LEVELS = {
+  einsteiger: 'Einsteiger',
+  partner: 'Vertriebspartner',
+  senior_partner: 'Senior-Partner',
+  teamleiter: 'Teamleiter-Stufe',
+  direktor: 'Direktor',
+} as const;
+
+export const ONBOARDING_AREAS = {
+  compliance: { label: 'Compliance', hint: 'Zugänge, relevante Regeln, Zuständigkeiten und Grenzen' },
+  clarity: { label: 'Clarity', hint: 'Rolle, Qualitätskriterien und nächste vereinbarte Ziele' },
+  culture: { label: 'Culture', hint: 'Kundenkommunikation, Verlässlichkeit, Umgang mit Fehlern' },
+  connection: { label: 'Connection', hint: 'Mentor, Buddy und Teamkontakte kennenlernen' },
+  checkback: { label: 'Check-back', hint: 'Regelmäßige Reviews und nachverfolgte nächste Schritte' },
+} as const;
+
+export const ONBOARDING_KINDS = { lektion: 'Lerninhalt', praxis: 'Praxisaufgabe', kontakt: 'Kennenlernen' } as const;
+
+export const REVIEW_KINDS = { onboarding: 'Onboarding-Review', entwicklung: 'Entwicklungsgespräch' } as const;
+export const REVIEW_STATUS = { geplant: 'Geplant', durchgefuehrt: 'Durchgeführt', abgesagt: 'Abgesagt' } as const;
 
 export const APPOINTMENT_KINDS = {
   erstgespraech: 'Erstgespräch',
@@ -37,6 +67,8 @@ export const ACTIVITY_TYPES = {
   email: 'E-Mail',
   zoom: 'Zoom',
   treffen: 'Treffen',
+  gespraech: 'Gespräch dokumentiert',
+  eingang: 'Eingang',
   sonstiges: 'Sonstiges',
 } as const;
 

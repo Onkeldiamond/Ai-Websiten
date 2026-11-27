@@ -25,6 +25,9 @@ import { contactsRouter, duplicatesRouter } from './routes/contacts.js';
 import { importRouter } from './routes/import.js';
 import { metricsRouter } from './routes/metrics.js';
 import { opportunitiesRouter } from './routes/opportunities.js';
+import { demoRouter, intakeRouter } from './routes/intake.js';
+import { coursesRouter, onboardingRouter } from './routes/onboarding.js';
+import { reviewsRouter, structureRouter } from './routes/structure.js';
 import { loginSchema } from './validation.js';
 
 export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
@@ -95,6 +98,7 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
     }),
   );
 
+  api.use('/demo', demoRouter(ctx)); // Demo-Ansichtswechsel (nur Demo-Datenbank)
   api.use(requireAuth);
   api.use('/meta', metaRouter(ctx));
   api.use('/contacts', contactsRouter(ctx));
@@ -106,6 +110,11 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
   api.use('/metrics', metricsRouter(ctx));
   api.use('/import', importRouter(ctx));
   api.use('/admin', adminRouter(ctx));
+  api.use('/structure', structureRouter(ctx));
+  api.use('/reviews', reviewsRouter(ctx));
+  api.use('/intake', intakeRouter(ctx));
+  api.use('/onboarding', onboardingRouter(ctx));
+  api.use('/courses', coursesRouter(ctx));
   api.use((_req, _res, next) => next(new HttpError(404, 'Unbekannter Endpunkt.')));
 
   app.use('/api', api);

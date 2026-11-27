@@ -10,8 +10,25 @@ export interface SessionUser {
   email: string;
   role: Role;
   team_id: number | null;
-  /** Teams, die diese Person leitet. */
+  manager_id: number | null;
+  /** Teams, die diese Person leitet (Beschriftung/Filter, nicht für Rechte). */
   ledTeamIds: number[];
+  /** Gesamte Unterstruktur (rekursiv über die zuständige Führungsperson), ohne die Person selbst. */
+  downlineIds: number[];
+}
+
+/** Rekursive Unterstruktur einer Person (UNION verhindert Endlosschleifen). */
+export function downlineOf(db: DB, userId: number): number[] {
+  return (
+    db
+      .prepare(
+        `WITH RECURSIVE d(id) AS (
+           SELECT id FROM users WHERE manager_id = ?
+           UNION SELECT u.id FROM users u JOIN d ON u.manager_id = d.id
+         ) SELECT id FROM d`,
+      )
+      .all(userId) as { id: number }[]
+  ).map((r) => r.id);
 }
 
 declare global {
@@ -61,12 +78,12 @@ export function destroySession(db: DB, token: string) {
 }
 
 export function loadUser(db: DB, userId: number): SessionUser | null {
-  const u = db.prepare('SELECT id, name, email, role, team_id FROM users WHERE id = ? AND active = 1').get(userId) as
-    | Omit<SessionUser, 'ledTeamIds'>
+  const u = db.prepare('SELECT id, name, email, role, team_id, manager_id FROM users WHERE id = ? AND active = 1').get(userId) as
+    | Omit<SessionUser, 'ledTeamIds' | 'downlineIds'>
     | undefined;
   if (!u) return null;
   const led = (db.prepare('SELECT id FROM teams WHERE leader_id = ?').all(userId) as { id: number }[]).map((t) => t.id);
-  return { ...u, ledTeamIds: led };
+  return { ...u, ledTeamIds: led, downlineIds: downlineOf(db, userId) };
 }
 
 export function authMiddleware(db: DB) {

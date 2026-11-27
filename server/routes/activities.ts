@@ -8,9 +8,10 @@ import { audit } from '../lib/audit.js';
 import { addDays, berlinDate } from '../lib/time.js';
 import { badRequest, h, idParam, notFound, parse } from '../lib/http.js';
 import { resolveAssignment, scopeSql } from '../scope.js';
-import { activityCreate, appointmentCreate, appointmentUpdate, taskCreate, taskUpdate } from '../validation.js';
-import { loadContactScoped } from './contacts.js';
-import { loadOpportunityScoped } from './opportunities.js';
+import { activityCreate, appointmentCreate, appointmentUpdate, conversationSchema, taskCreate, taskUpdate } from '../validation.js';
+import { loadContactScoped, markContacted } from './contacts.js';
+import { changeStage, loadOpportunityScoped } from './opportunities.js';
+import { canSeeUser } from '../scope.js';
 
 // ---------------------------------------------------------------- Termine
 
@@ -190,9 +191,10 @@ export function tasksRouter(ctx: AppContext) {
       if (q.team_id) (where.push('t.team_id = ?'), params.push(q.team_id));
       const rows = db
         .prepare(
-          `SELECT t.*, u.name AS assignee_name, c.first_name || ' ' || c.last_name AS contact_name, o.title AS opportunity_title
+          `SELECT t.*, u.name AS assignee_name, c.first_name || ' ' || c.last_name AS contact_name, o.title AS opportunity_title,
+                  ru.name AS related_name
            FROM tasks t JOIN users u ON u.id = t.assignee_id LEFT JOIN contacts c ON c.id = t.contact_id
-           LEFT JOIN opportunities o ON o.id = t.opportunity_id
+           LEFT JOIN opportunities o ON o.id = t.opportunity_id LEFT JOIN users ru ON ru.id = t.related_user_id
            WHERE ${where.join(' AND ')}
            ORDER BY ${q.view === 'done' ? 't.completed_at DESC' : 't.due_date ASC, t.id ASC'} LIMIT 500`,
         )
@@ -220,14 +222,21 @@ export function tasksRouter(ctx: AppContext) {
         contactOwner = c.owner_id;
       }
       const assignee = b.assignee_id ?? contactOwner ?? user.id;
-      const { ownerId, teamId } = resolveAssignment(db, user, assignee, assignee === contactOwner ? teamFromContact : undefined);
+      const isMentor = (pid: number) => !!db.prepare('SELECT 1 FROM onboarding_plans WHERE user_id = ? AND mentor_id = ?').get(pid, user.id);
+      if (b.related_user_id && !canSeeUser(user, b.related_user_id) && !isMentor(b.related_user_id))
+        throw badRequest('Führungsaufgaben sind nur für Personen Ihres Bereichs möglich.');
+      // Mentoren dürfen ihren Mentees Aufgaben zuweisen, auch außerhalb der eigenen Unterstruktur
+      const { ownerId, teamId } =
+        b.related_user_id && assignee === b.related_user_id && isMentor(assignee)
+          ? { ownerId: assignee, teamId: (db.prepare('SELECT team_id FROM users WHERE id = ?').get(assignee) as { team_id: number | null }).team_id }
+          : resolveAssignment(db, user, assignee, assignee === contactOwner ? teamFromContact : undefined);
       const now = new Date().toISOString();
       const info = db
         .prepare(
-          `INSERT INTO tasks (contact_id, opportunity_id, title, details, due_date, assignee_id, team_id, created_by, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO tasks (contact_id, opportunity_id, title, details, due_date, assignee_id, team_id, related_user_id, created_by, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
         )
-        .run(contactId, b.opportunity_id ?? null, b.title, b.details ?? null, b.due_date, ownerId, teamId, user.id, now, now);
+        .run(contactId, b.opportunity_id ?? null, b.title, b.details ?? null, b.due_date, ownerId, teamId, b.related_user_id ?? null, user.id, now, now);
       const id = Number(info.lastInsertRowid);
       audit(db, user.id, 'task', id, 'create');
       res.status(201).json(loadTaskScoped(db, user, id));
@@ -311,10 +320,68 @@ export function activitiesRouter(ctx: AppContext) {
       const info = db
         .prepare('INSERT INTO activities (contact_id, opportunity_id, type, body, occurred_at, user_id, created_at) VALUES (?,?,?,?,?,?,?)')
         .run(b.contact_id, b.opportunity_id ?? null, b.type, b.body, b.occurred_at ?? now, user.id, now);
+      if (b.type !== 'notiz') markContacted(db, b.contact_id, b.occurred_at ?? now);
       const row = db
         .prepare('SELECT a.*, u.name AS user_name FROM activities a JOIN users u ON u.id = a.user_id WHERE a.id = ?')
         .get(Number(info.lastInsertRowid));
       res.status(201).json(row);
+    }),
+  );
+
+  /**
+   * „Gespräch dokumentieren“ – ein Vorgang in einer Transaktion:
+   * Gesprächsnotiz, Termin als wahrgenommen, Phase „Gespräch durchgeführt“, nächster Schritt, Follow-up-Aufgabe.
+   */
+  r.post(
+    '/conversation',
+    h((req, res) => {
+      const user = req.user!;
+      const b = parse(conversationSchema, req.body);
+      const contact = loadContactScoped(db, user, b.contact_id);
+      const at = b.occurred_at ?? new Date().toISOString();
+      const now = new Date().toISOString();
+      let opp: any = null;
+      if (b.opportunity_id) {
+        opp = loadOpportunityScoped(db, user, b.opportunity_id);
+        if (opp.contact_id !== contact.id) throw badRequest('Die Verkaufschance gehört zu einem anderen Kontakt.');
+      }
+      if (b.appointment_id) {
+        const a = loadAppointmentScoped(db, user, b.appointment_id);
+        if (a.contact_id !== contact.id) throw badRequest('Der Termin gehört zu einem anderen Kontakt.');
+      }
+      const result = db.transaction(() => {
+        const act = db
+          .prepare('INSERT INTO activities (contact_id, opportunity_id, type, body, occurred_at, user_id, created_at) VALUES (?,?,?,?,?,?,?)')
+          .run(contact.id, opp?.id ?? null, 'gespraech', b.summary, at, user.id, now);
+        markContacted(db, contact.id, at);
+        if (b.appointment_id)
+          db.prepare(
+            `UPDATE appointments SET status='wahrgenommen', confirmed_at=coalesce(confirmed_at, ?), status_changed_at=?, updated_at=? WHERE id=?`,
+          ).run(now, now, now, b.appointment_id);
+        let moved = false;
+        if (opp && b.move_stage) {
+          const target = db.prepare(`SELECT * FROM pipeline_stages WHERE key = 'gespraech' AND active = 1`).get() as any;
+          const cur = db.prepare('SELECT sort_order, kind FROM pipeline_stages WHERE id = ?').get(opp.stage_id) as any;
+          if (target && cur.kind === 'open' && cur.sort_order < target.sort_order) {
+            changeStage(db, user, opp.id, { stage_id: target.id, note: 'Gespräch dokumentiert', next_step: b.next_step ?? undefined, next_step_due: b.next_step_due ?? undefined });
+            moved = true;
+          }
+        }
+        if (opp && !moved && (b.next_step || b.next_step_due))
+          db.prepare('UPDATE opportunities SET next_step=coalesce(?, next_step), next_step_due=coalesce(?, next_step_due), updated_at=? WHERE id=?').run(
+            b.next_step ?? null, b.next_step_due ?? null, now, opp.id,
+          );
+        let taskId: number | null = null;
+        if (b.followup_title && b.followup_due)
+          taskId = Number(
+            db
+              .prepare(`INSERT INTO tasks (contact_id, opportunity_id, title, due_date, assignee_id, team_id, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+              .run(contact.id, opp?.id ?? null, b.followup_title, b.followup_due, contact.owner_id, contact.team_id, user.id, now, now).lastInsertRowid,
+          );
+        return { activity_id: Number(act.lastInsertRowid), stage_moved: moved, task_id: taskId };
+      })();
+      audit(db, user.id, 'contact', contact.id, 'conversation', result);
+      res.status(201).json(result);
     }),
   );
   return r;

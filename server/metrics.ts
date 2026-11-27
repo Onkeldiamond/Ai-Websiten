@@ -17,7 +17,7 @@ import type { DB } from './db/connection.js';
 import { addDays, berlinDate, type Period } from './lib/time.js';
 import { scopeSql } from './scope.js';
 
-export type Entity = 'contact' | 'appointment' | 'task' | 'opportunity';
+export type Entity = 'contact' | 'appointment' | 'task' | 'opportunity' | 'activity';
 
 interface EntityCfg {
   from: string;
@@ -50,6 +50,13 @@ const ENTITIES: Record<Entity, EntityCfg> = {
     ownerCol: 't.assignee_id',
     teamCol: 't.team_id',
     validity: `(c.id IS NULL OR c.archive_reason IS NULL OR c.archive_reason NOT IN ${EXCLUDED})`,
+  },
+  activity: {
+    from: 'activities act JOIN contacts c ON c.id = act.contact_id',
+    idCol: 'act.id',
+    ownerCol: 'act.user_id',
+    teamCol: 'c.team_id',
+    validity: `(c.archive_reason IS NULL OR c.archive_reason NOT IN ${EXCLUDED})`,
   },
   opportunity: {
     from: 'opportunities o JOIN pipeline_stages st ON st.id = o.stage_id JOIN contacts c ON c.id = o.contact_id',
@@ -96,6 +103,16 @@ export const METRICS: MetricDef[] = [
     basis: 'Anlagedatum des Kontakts',
     definition: 'Kontakte, die im Zeitraum angelegt wurden (inkl. später archivierter, ohne Testeinträge und Dubletten).',
     where: inPeriod('c.created_at'),
+  },
+  {
+    key: 'contacts_contacted',
+    label: 'Kontaktiert',
+    entity: 'contact',
+    kind: 'period',
+    basis: 'Datum des Erstkontakts',
+    definition:
+      'Kontakte, die im Zeitraum erstmals kontaktiert wurden (erste Aktivität wie Anruf, WhatsApp, E-Mail oder Gespräch bzw. erster Phasenwechsel nach „Neu“). Kontakte zählen hier der Betreuungsperson.',
+    where: inPeriod('c.first_contacted_at'),
   },
   {
     key: 'appts_booked',
@@ -153,6 +170,15 @@ export const METRICS: MetricDef[] = [
     },
   },
   {
+    key: 'conversations',
+    label: 'Gespräche dokumentiert',
+    entity: 'activity',
+    kind: 'period',
+    basis: 'Gesprächsdatum',
+    definition: 'Im Zeitraum dokumentierte Beratungsgespräche (Funktion „Gespräch dokumentieren“). Zählt der Person, die das Gespräch dokumentiert hat.',
+    where: (m) => ({ sql: `act.type = 'gespraech' AND act.occurred_at >= ? AND act.occurred_at < ?`, params: [m.period.fromUtc, m.period.toUtcExcl] }),
+  },
+  {
     key: 'opps_application',
     label: 'Anträge eingereicht',
     entity: 'opportunity',
@@ -163,7 +189,7 @@ export const METRICS: MetricDef[] = [
   },
   {
     key: 'opps_won',
-    label: 'Abschlüsse',
+    label: 'Abschlüsse (bestätigt)',
     entity: 'opportunity',
     kind: 'period',
     basis: 'Abschlussdatum',
@@ -274,7 +300,12 @@ export const metricByKey = new Map(METRICS.map((m) => [m.key, m]));
 export interface MetricFilter {
   team_id?: number | null;
   owner_id?: number | null;
+  /** Personenkreis (eigene Leistung / Team / Unterstruktur); leer = alle sichtbaren */
+  person_ids?: number[] | null;
 }
+
+/** Reihenfolge der Vertriebsaktivitäten (keine Kohorte – jede Zahl mit eigenem Datum). */
+export const FUNNEL_KEYS = ['contacts_new', 'contacts_contacted', 'appts_booked', 'appts_attended', 'conversations', 'opps_application', 'opps_won'];
 
 function buildQuery(def: MetricDef, user: SessionUser, m: MetricContext, f: MetricFilter) {
   const e = ENTITIES[def.entity];
@@ -284,6 +315,10 @@ function buildQuery(def: MetricDef, user: SessionUser, m: MetricContext, f: Metr
   const params: unknown[] = [...scope.params, ...w.params];
   if (f.team_id) (where.push(`${e.teamCol} = ?`), params.push(f.team_id));
   if (f.owner_id) (where.push(`${e.ownerCol} = ?`), params.push(f.owner_id));
+  if (f.person_ids) {
+    if (!f.person_ids.length) where.push('0=1');
+    else (where.push(`${e.ownerCol} IN (${f.person_ids.map(() => '?').join(',')})`), params.push(...f.person_ids));
+  }
   return { from: e.from, idCol: e.idCol, where: where.join(' AND '), params };
 }
 
@@ -321,6 +356,15 @@ export function metricRecords(db: DB, def: MetricDef, user: SessionUser, m: Metr
                   u.name AS owner_name, t.contact_id
            FROM tasks t LEFT JOIN contacts c ON c.id = t.contact_id JOIN users u ON u.id = t.assignee_id
            WHERE t.id IN (${ids}) ORDER BY t.due_date ASC`,
+        )
+        .all(...q.params);
+    case 'activity':
+      return db
+        .prepare(
+          `SELECT act.id, substr(act.body, 1, 90) AS title, c.first_name || ' ' || c.last_name AS subtitle, act.occurred_at AS date,
+                  u.name AS owner_name, act.contact_id
+           FROM activities act JOIN contacts c ON c.id = act.contact_id JOIN users u ON u.id = act.user_id
+           WHERE act.id IN (${ids}) ORDER BY act.occurred_at DESC`,
         )
         .all(...q.params);
     case 'opportunity':

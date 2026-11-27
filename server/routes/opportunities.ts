@@ -7,7 +7,7 @@ import { audit } from '../lib/audit.js';
 import { badRequest, h, idParam, notFound, parse } from '../lib/http.js';
 import { resolveAssignment, scopeSql } from '../scope.js';
 import { opportunityCreate, opportunityUpdate, stageChangeSchema } from '../validation.js';
-import { loadContactScoped } from './contacts.js';
+import { loadContactScoped, markContacted } from './contacts.js';
 
 interface Stage {
   id: number;
@@ -66,6 +66,7 @@ export function changeStage(
     db.prepare(
       'INSERT INTO stage_changes (opportunity_id, from_stage_id, to_stage_id, changed_by, changed_at, note) VALUES (?,?,?,?,?,?)',
     ).run(oppId, opp.stage_id, stage.id, user.id, now, input.note ?? (lostReason ? `Verlustgrund: ${lostReason}` : null));
+    if (stage.key !== 'neu' && stage.kind !== 'lost') markContacted(db, opp.contact_id, now);
   })();
   return loadOpportunityScoped(db, user, oppId);
 }

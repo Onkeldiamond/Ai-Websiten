@@ -13,13 +13,14 @@ import {
   rateValue,
   type MetricFilter,
 } from '../metrics.js';
-import { visibleUserIds } from '../scope.js';
+import { canSeeUser, personScopeIds, visibleUserIds } from '../scope.js';
+import type { DB } from '../db/connection.js';
 import { periodQuery } from '../validation.js';
 
 function resolvePeriod(ctx: AppContext, q: { from?: string; to?: string }): Period {
   const today = berlinDate(ctx.now());
   const to = q.to ?? today;
-  const from = q.from ?? addDays(to, -29);
+  const from = q.from ?? to.slice(0, 8) + '01'; // Standard: laufender Monat
   if (from > to) throw badRequest('Der Zeitraum ist ungültig: „Von“ liegt nach „Bis“.');
   if (Date.parse(to) - Date.parse(from) > 3 * 366 * 86400000) throw badRequest('Bitte höchstens drei Jahre auswählen.');
   return makePeriod(from, to);
@@ -32,6 +33,14 @@ function computeAll(ctx: AppContext, user: SessionUser, period: Period, f: Metri
   const rates: Record<string, ReturnType<typeof rateValue>> = {};
   for (const r of RATES) rates[r.key] = rateValue(values[r.numerator], values[r.denominator]);
   return { values, rates };
+}
+
+/** Personenkreis aus person_id + scope (eigene Leistung / Team / Unterstruktur). */
+function personFilter(db: DB, user: SessionUser, q: { person_id?: number | null; scope?: 'own' | 'team' | 'structure' }) {
+  if (!q.person_id && !q.scope) return null;
+  const pid = q.person_id ?? user.id;
+  if (!canSeeUser(user, pid)) throw notFound('Person');
+  return personScopeIds(db, pid, q.scope ?? 'structure');
 }
 
 export function metricsRouter(ctx: AppContext) {
@@ -55,7 +64,7 @@ export function metricsRouter(ctx: AppContext) {
       const q = parse(periodQuery, req.query);
       const period = resolvePeriod(ctx, q);
       const prev = previousPeriod(period);
-      const f = { team_id: q.team_id, owner_id: q.owner_id };
+      const f = { team_id: q.team_id, owner_id: q.owner_id, person_ids: personFilter(db, user, q) };
       const cur = computeAll(ctx, user, period, f);
       const before = computeAll(ctx, user, prev, f);
       res.json({
@@ -80,7 +89,7 @@ export function metricsRouter(ctx: AppContext) {
       const q = parse(periodQuery, req.query);
       const period = resolvePeriod(ctx, q);
       const m = makeMetricContext(period, ctx.now());
-      const rows = metricRecords(db, def, req.user!, m, { team_id: q.team_id, owner_id: q.owner_id });
+      const rows = metricRecords(db, def, req.user!, m, { team_id: q.team_id, owner_id: q.owner_id, person_ids: personFilter(db, req.user!, q) });
       const { where: _w, ...meta } = def;
       res.json({ metric: meta, period: { from: period.from, to: period.to }, rows });
     }),

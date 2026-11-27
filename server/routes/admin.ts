@@ -1,6 +1,6 @@
 /** Verwaltung: Benutzer, Teams, Pipeline-Phasen (nur Administratoren) und Metadaten. */
 import { Router } from 'express';
-import { requireRole } from '../auth.js';
+import { downlineOf, requireRole } from '../auth.js';
 import { hashPassword } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { getMeta } from '../db/connection.js';
@@ -21,8 +21,8 @@ export function metaRouter(ctx: AppContext) {
       const vt = visibleTeamIds(db, user);
       const users =
         vu === 'all'
-          ? db.prepare('SELECT id, name, role, team_id, active FROM users ORDER BY name').all()
-          : db.prepare(`SELECT id, name, role, team_id, active FROM users WHERE id IN (${vu.map(() => '?').join(',')}) ORDER BY name`).all(...vu);
+          ? db.prepare('SELECT id, name, role, team_id, manager_id, career_level, active FROM users ORDER BY name').all()
+          : db.prepare(`SELECT id, name, role, team_id, manager_id, career_level, active FROM users WHERE id IN (${vu.map(() => '?').join(',')}) ORDER BY name`).all(...vu);
       const teams =
         vt === 'all'
           ? db.prepare('SELECT id, name, leader_id FROM teams ORDER BY name').all()
@@ -31,6 +31,8 @@ export function metaRouter(ctx: AppContext) {
             : [];
       res.json({
         app: { name: ctx.config.appName, tagline: ctx.config.appTagline, mode: getMeta(db, 'mode') ?? 'unbekannt' },
+        mentees: (db.prepare('SELECT user_id FROM onboarding_plans WHERE mentor_id = ?').all(user.id) as { user_id: number }[]).map((x) => x.user_id),
+        hasPlan: !!db.prepare('SELECT 1 FROM onboarding_plans WHERE user_id = ?').get(user.id),
         user,
         users,
         teams,
@@ -46,6 +48,16 @@ export function adminRouter(ctx: AppContext) {
   const r = Router();
   r.use(requireRole('admin'));
 
+  /** Führungsperson prüfen: existiert, aktiv, Führungsrolle, keine Zyklen in der Struktur. */
+  const checkManager = (userId: number | null, managerId: number | null) => {
+    if (!managerId) return;
+    const m = db.prepare('SELECT role, active FROM users WHERE id = ?').get(managerId) as { role: string; active: number } | undefined;
+    if (!m || !m.active) throw badRequest('Die gewählte Führungsperson ist nicht verfügbar.');
+    if (m.role === 'partner') throw badRequest('Führungsperson muss die Rolle Teamleiter oder Administrator haben.');
+    if (userId && (managerId === userId || downlineOf(db, userId).includes(managerId)))
+      throw badRequest('Diese Zuordnung würde einen Kreis in der Struktur erzeugen.');
+  };
+
   // ---- Benutzer
   r.get(
     '/users',
@@ -53,7 +65,8 @@ export function adminRouter(ctx: AppContext) {
       res.json({
         rows: db
           .prepare(
-            `SELECT u.id, u.name, u.email, u.role, u.team_id, u.active, u.created_at, t.name AS team_name,
+            `SELECT u.id, u.name, u.email, u.role, u.team_id, u.manager_id, u.career_level, u.active, u.created_at, t.name AS team_name,
+               (SELECT name FROM users m WHERE m.id = u.manager_id) AS manager_name,
                (SELECT group_concat(name, ', ') FROM teams WHERE leader_id = u.id) AS leads
              FROM users u LEFT JOIN teams t ON t.id = u.team_id ORDER BY u.active DESC, u.name`,
           )
@@ -69,9 +82,10 @@ export function adminRouter(ctx: AppContext) {
       if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email))
         throw new HttpError(409, 'Diese E-Mail-Adresse ist bereits als Zugang vergeben.', { fields: { email: 'Bereits vergeben.' } });
       if (b.team_id && !db.prepare('SELECT 1 FROM teams WHERE id = ?').get(b.team_id)) throw badRequest('Team nicht gefunden.');
+      checkManager(null, b.manager_id ?? null);
       const info = db
-        .prepare('INSERT INTO users (email, name, role, team_id, password_hash, created_at) VALUES (?,?,?,?,?,?)')
-        .run(email, b.name, b.role, b.team_id ?? null, hashPassword(b.password), new Date().toISOString());
+        .prepare('INSERT INTO users (email, name, role, team_id, manager_id, career_level, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
+        .run(email, b.name, b.role, b.team_id ?? null, b.manager_id ?? null, b.career_level ?? null, hashPassword(b.password), new Date().toISOString());
       audit(db, req.user!.id, 'user', Number(info.lastInsertRowid), 'create', { role: b.role });
       res.status(201).json({ id: Number(info.lastInsertRowid) });
     }),
@@ -86,6 +100,14 @@ export function adminRouter(ctx: AppContext) {
       if (id === req.user!.id && (b.active === false || (b.role && b.role !== 'admin')))
         throw badRequest('Sie können sich nicht selbst deaktivieren oder Ihre Administratorrolle entfernen.');
       if (b.team_id && !db.prepare('SELECT 1 FROM teams WHERE id = ?').get(b.team_id)) throw badRequest('Team nicht gefunden.');
+      const managerId = b.manager_id === undefined ? cur.manager_id : b.manager_id;
+      if (managerId !== cur.manager_id) {
+        checkManager(id, managerId);
+        db.prepare('INSERT INTO structure_changes (user_id, old_manager_id, new_manager_id, changed_by, changed_at) VALUES (?,?,?,?,?)').run(
+          id, cur.manager_id, managerId, req.user!.id, new Date().toISOString(),
+        );
+      }
+      db.prepare('UPDATE users SET manager_id=?, career_level=? WHERE id=?').run(managerId, b.career_level === undefined ? cur.career_level : b.career_level, id);
       db.prepare('UPDATE users SET name=?, role=?, team_id=?, active=?, password_hash=? WHERE id=?').run(
         b.name ?? cur.name,
         b.role ?? cur.role,

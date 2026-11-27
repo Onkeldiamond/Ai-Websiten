@@ -6,6 +6,7 @@ import {
   APPOINTMENT_KINDS,
   APPOINTMENT_STATUS,
   ARCHIVE_REASONS,
+  CAREER_LEVELS,
   CONTACT_SOURCES,
   ROLES,
   keys,
@@ -113,13 +114,14 @@ export const taskCreate = z.object({
   details: optText(2000),
   due_date: ymd,
   assignee_id: optId,
+  related_user_id: optId,
 });
 export const taskUpdate = taskCreate.omit({ contact_id: true, opportunity_id: true }).partial();
 
 export const activityCreate = z.object({
   contact_id: z.coerce.number().int().positive(),
   opportunity_id: optId,
-  type: z.enum(keys(ACTIVITY_TYPES)),
+  type: z.enum(keys(ACTIVITY_TYPES)).refine((t) => t !== 'eingang', 'Bitte einen gültigen Eintrag auswählen.'),
   body: trimmed(4000).min(1),
   occurred_at: isoDateTime.optional(),
 });
@@ -129,12 +131,16 @@ export const userCreate = z.object({
   email: z.string().trim().email().max(200),
   role: z.enum(keys(ROLES)),
   team_id: optId,
+  manager_id: optId,
+  career_level: z.preprocess((v) => (v === '' ? null : v), z.enum(keys(CAREER_LEVELS)).nullable().optional()),
   password: z.string().min(10, 'Mindestens 10 Zeichen.').max(200),
 });
 export const userUpdate = z.object({
   name: trimmed(120).min(1).optional(),
   role: z.enum(keys(ROLES)).optional(),
   team_id: optId,
+  manager_id: optId,
+  career_level: z.preprocess((v) => (v === '' ? null : v), z.enum(keys(CAREER_LEVELS)).nullable().optional()),
   active: z.boolean().optional(),
   password: z.string().min(10, 'Mindestens 10 Zeichen.').max(200).optional(),
 });
@@ -151,4 +157,19 @@ export const periodQuery = z.object({
   to: ymd.optional(),
   team_id: optId,
   owner_id: optId,
+  person_id: optId,
+  scope: z.enum(['own', 'team', 'structure']).optional(),
+});
+
+export const conversationSchema = z.object({
+  contact_id: z.coerce.number().int().positive(),
+  occurred_at: isoDateTime.optional(),
+  summary: trimmed(4000).min(1),
+  appointment_id: optId,
+  opportunity_id: optId,
+  move_stage: z.boolean().default(true),
+  next_step: optText(240),
+  next_step_due: optYmd,
+  followup_title: optText(200),
+  followup_due: optYmd,
 });

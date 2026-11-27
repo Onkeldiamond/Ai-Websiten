@@ -65,6 +65,11 @@ export function findDuplicates(
   return result;
 }
 
+/** Erstkontakt einmalig festhalten (Grundlage für „Kontaktierte Interessenten“). */
+export function markContacted(db: DB, contactId: number, at: string) {
+  db.prepare('UPDATE contacts SET first_contacted_at = ? WHERE id = ? AND (first_contacted_at IS NULL OR first_contacted_at > ?)').run(at, contactId, at);
+}
+
 export function loadContactScoped(db: DB, user: SessionUser, id: number) {
   const s = scopeSql(user, 'c.owner_id', 'c.team_id');
   const row = db

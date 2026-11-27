@@ -35,6 +35,13 @@ export function seedStructure(db: DB) {
   };
   db.prepare('UPDATE teams SET leader_id=? WHERE id=?').run(ids.leadA, A);
   db.prepare('UPDATE teams SET leader_id=? WHERE id=?').run(ids.leadB, B);
+  // Struktur: Admin → Leitungen → Partner
+  const mgr = db.prepare('UPDATE users SET manager_id=? WHERE id=?');
+  mgr.run(ids.admin, ids.leadA);
+  mgr.run(ids.admin, ids.leadB);
+  mgr.run(ids.leadA, ids.pA1);
+  mgr.run(ids.leadA, ids.pA2);
+  mgr.run(ids.leadB, ids.pB1);
   return ids;
 }
 
