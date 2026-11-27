@@ -131,6 +131,8 @@ export function contactsRouter(ctx: AppContext) {
                   (SELECT COUNT(*) FROM opportunities o JOIN pipeline_stages s ON s.id = o.stage_id
                      WHERE o.contact_id = c.id AND s.kind = 'open') AS open_opportunities,
                   (SELECT MIN(due_date) FROM tasks k WHERE k.contact_id = c.id AND k.completed_at IS NULL) AS next_task_due,
+                  (SELECT s.name FROM opportunities o JOIN pipeline_stages s ON s.id = o.stage_id
+                     WHERE o.contact_id = c.id ORDER BY (s.kind = 'open') DESC, o.stage_changed_at DESC LIMIT 1) AS status_stage,
                   (SELECT COUNT(*) FROM contacts d WHERE d.id != c.id AND c.email_normalized IS NOT NULL
                      AND d.email_normalized = c.email_normalized) AS duplicate_count
            FROM contacts c JOIN users u ON u.id = c.owner_id LEFT JOIN teams t ON t.id = c.team_id
@@ -251,7 +253,10 @@ export function contactsRouter(ctx: AppContext) {
             .all(...oppIds)
         : [];
       const duplicates = findDuplicates(db, user, contact.email_normalized, contact.phone_normalized, id);
-      res.json({ contact, opportunities, appointments, tasks, activities, stageHistory, duplicates });
+      const inbound = db
+        .prepare(`SELECT i.*, u.name AS assigned_name FROM inbound_requests i LEFT JOIN users u ON u.id = i.assigned_to WHERE i.contact_id = ? ORDER BY i.received_at DESC`)
+        .all(id);
+      res.json({ contact, opportunities, appointments, tasks, activities, stageHistory, duplicates, inbound });
     }),
   );
 

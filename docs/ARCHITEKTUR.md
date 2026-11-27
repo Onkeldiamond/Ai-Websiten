@@ -1,5 +1,33 @@
 # Architektur, Berechtigungen und Ausbaustufen
 
+## Version 2 – Struktur, Eingang, Onboarding
+
+```
+users.manager_id → users        zuständige Führungsperson (Quelle der Wahrheit für Struktur und Sichtbarkeit)
+users.career_level              Karrierestufe – rein beschreibend
+structure_changes               Protokoll von Wechseln der Führungsperson
+inbound_requests                jeder Eingang (auch erneute Anmeldungen) mit Quelle, Einladender, Regel, external_id
+reviews                         Onboarding-Reviews und Entwicklungsgespräche
+tasks.related_user_id           Führungsaufgaben / vereinbarte Entwicklungsschritte mit Personenbezug
+onboarding_plans / _items       5 Cs; completed_at (bearbeitet/durchgeführt) ≠ verified_at (vom Mentor überprüft)
+courses / course_modules / course_lessons / lesson_progress   Kursbereich (video_url, external_url für z. B. Skool-Links)
+contacts.first_contacted_at     Erstkontakt für „Kontaktierte Interessenten“
+```
+
+**Sichtbarkeit (V2):** Administrator alles; Teamleiter eigene Datensätze + gesamte Unterstruktur
+(rekursive Abfrage über `manager_id`); Vertriebspartner nur eigene. Teams sind nur noch Beschriftung/Filter.
+Mentoren sehen den Onboarding-Plan ihrer Mentees, auch außerhalb der eigenen Unterstruktur, aber keine Kundendaten.
+
+**Eingang:** `processInbound()` in `server/routes/intake.ts` ist die einzige Verarbeitungsstelle – Dublettenprüfung,
+Zuteilungsregel (gespeichert als Text), erste Aufgabe. Eine spätere echte Anbindung (Webhook) ruft dieselbe Funktion
+auf und nutzt `external_id` (eindeutig je Quelle) gegen Doppelverarbeitung.
+
+**Demo-Ansichtswechsel:** `/api/demo/switch` legt eine echte Sitzung für eine hinterlegte Beispielperson an –
+nur wenn `meta.mode = 'demo'`.
+
+**Offen:** historische Zuordnung von Ergebnissen zur damaligen Struktur (z. B. über `structure_changes` mit Gültigkeitszeitraum
+und Auswertung zum Ereignisdatum).
+
 ## Datenmodell (Version 1)
 
 ```
@@ -32,8 +60,7 @@ Zentral in `server/scope.ts`:
 - Nicht sichtbare Datensätze → HTTP 404 (keine Existenzauskunft).
 - Kinddatensätze (Notiz, Aufgabe, Termin, Chance) nur an sichtbaren Kontakten.
 - Dublettenprüfung meldet fremde Treffer nur als Anzahl.
-- Später möglich: Hierarchie (Teams in Teams / Downline) über `teams.parent_id` und rekursiven Scope –
-  bewusst noch nicht gebaut, weil die Struktur noch nicht festgelegt ist.
+- Seit Version 2: Hierarchie über `users.manager_id` mit rekursivem Scope (siehe oben). Die Tabelle oben beschreibt den Stand von Version 1.
 
 ## Ausbaustufen – vorgesehene Anknüpfungspunkte
 

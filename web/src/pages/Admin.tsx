@@ -1,6 +1,6 @@
 import { Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { ROLES } from '../../../shared/enums';
+import { CAREER_LEVELS, ROLES } from '../../../shared/enums';
 import { api } from '../api';
 import { Badge, Card, ErrorBox, Modal, PageHeader, SelectField, Spinner, TextField, optionsFrom, useForm, useLoad, useToast } from '../components/ui';
 import { fmtDateTime } from '../format';
@@ -9,7 +9,7 @@ import { useMetaCtx } from '../state';
 const ENTITY: Record<string, string> = { contact: 'Kontakt', opportunity: 'Verkaufschance', appointment: 'Termin', task: 'Aufgabe', user: 'Zugang', team: 'Team', stage: 'Phase' };
 const ACTION: Record<string, string> = { create: 'angelegt', update: 'geändert', archive: 'archiviert', unarchive: 'wiederhergestellt', status: 'Status geändert', complete: 'erledigt', reopen: 'wieder geöffnet', export: 'CSV-Export', import: 'CSV-Import' };
 
-function UserForm({ initial, teams, onDone }: { initial?: any; teams: any[]; onDone: () => void }) {
+function UserForm({ initial, teams, users, onDone }: { initial?: any; teams: any[]; users: any[]; onDone: () => void }) {
   const toast = useToast();
   const isEdit = !!initial?.id;
   const f = useForm({
@@ -17,13 +17,15 @@ function UserForm({ initial, teams, onDone }: { initial?: any; teams: any[]; onD
     email: initial?.email ?? '',
     role: initial?.role ?? 'partner',
     team_id: String(initial?.team_id ?? ''),
+    manager_id: String(initial?.manager_id ?? ''),
+    career_level: initial?.career_level ?? '',
     password: '',
     active: initial ? !!initial.active : true,
   });
   const v = f.values;
   const submit = () =>
     f.run(async () => {
-      const body: any = { name: v.name, role: v.role, team_id: v.team_id ? Number(v.team_id) : null };
+      const body: any = { name: v.name, role: v.role, team_id: v.team_id ? Number(v.team_id) : null, manager_id: v.manager_id ? Number(v.manager_id) : null, career_level: v.career_level };
       if (v.password) body.password = v.password;
       if (isEdit) await api.patch(`/admin/users/${initial.id}`, { ...body, active: v.active });
       else await api.post('/admin/users', { ...body, email: v.email, password: v.password });
@@ -38,6 +40,8 @@ function UserForm({ initial, teams, onDone }: { initial?: any; teams: any[]; onD
         <TextField label="E-Mail (Login)" required type="email" value={v.email} onChange={f.set('email')} error={f.errors.email} help={isEdit ? 'Nicht änderbar.' : undefined} />
         <SelectField label="Rolle" value={v.role} onChange={f.set('role')} options={optionsFrom(ROLES)} help="Teamleiter sehen die Teams, die ihnen als Leitung zugeordnet sind." />
         <SelectField label="Team (Mitgliedschaft)" value={v.team_id} onChange={f.set('team_id')} options={teams.map((t) => ({ value: t.id, label: t.name }))} placeholder="Kein Team" />
+        <SelectField label="Zuständige Führungsperson" value={v.manager_id} onChange={f.set('manager_id')} error={f.errors.manager_id} placeholder="Keine (oberste Ebene)" options={users.filter((u) => u.active && u.role !== 'partner' && u.id !== initial?.id).map((u) => ({ value: u.id, label: u.name }))} help="Bestimmt Struktur und Sichtbarkeit für Führungskräfte. Wechsel werden protokolliert." />
+        <SelectField label="Karrierestufe" value={v.career_level} onChange={f.set('career_level')} placeholder="Offen" options={optionsFrom(CAREER_LEVELS)} help="Rein beschreibend – ohne Einfluss auf Team oder Rechte." />
         <TextField label={isEdit ? 'Neues Passwort (optional)' : 'Startpasswort'} required={!isEdit} type="password" value={v.password} onChange={f.set('password')} error={f.errors.password} help="Mindestens 10 Zeichen. Persönlich übergeben, nicht per Chat." />
         {isEdit && (
           <label className="row" style={{ alignSelf: 'end', gap: 8 }}>
@@ -108,15 +112,16 @@ export function AdminPage() {
           {!users.data ? <Spinner /> : (
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Team</th><th>Leitet</th><th>Status</th><th /></tr></thead>
+                <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Karrierestufe</th><th>Führungsperson</th><th>Team</th><th>Status</th><th /></tr></thead>
                 <tbody>
                   {users.data.rows.map((u: any) => (
                     <tr key={u.id}>
                       <td className="cell-title">{u.name}</td>
                       <td>{u.email}</td>
                       <td>{ROLES[u.role as keyof typeof ROLES]}</td>
+                      <td>{u.career_level ? CAREER_LEVELS[u.career_level as keyof typeof CAREER_LEVELS] : '–'}</td>
+                      <td>{u.manager_name ?? '–'}</td>
                       <td>{u.team_name ?? '–'}</td>
-                      <td>{u.leads ?? '–'}</td>
                       <td>{u.active ? <Badge tone="ok">Aktiv</Badge> : <Badge>Deaktiviert</Badge>}</td>
                       <td className="r"><button className="icon-btn" aria-label={`${u.name} bearbeiten`} onClick={() => setDlg({ kind: 'user', item: u })}><Pencil size={15} /></button></td>
                     </tr>
@@ -194,7 +199,7 @@ export function AdminPage() {
       </div>
 
       <Modal title={dlg?.item ? 'Zugang bearbeiten' : 'Zugang anlegen'} open={dlg?.kind === 'user'} onClose={() => setDlg(null)} wide>
-        {dlg?.kind === 'user' && teams.data && <UserForm initial={dlg.item} teams={teams.data.rows} onDone={done} />}
+        {dlg?.kind === 'user' && teams.data && users.data && <UserForm initial={dlg.item} teams={teams.data.rows} users={users.data.rows} onDone={done} />}
       </Modal>
       <Modal title={dlg?.item ? 'Team bearbeiten' : 'Team anlegen'} open={dlg?.kind === 'team'} onClose={() => setDlg(null)}>
         {dlg?.kind === 'team' && users.data && <TeamForm initial={dlg.item} leaders={users.data.rows.filter((u: any) => u.active && u.role !== 'partner')} onDone={done} />}

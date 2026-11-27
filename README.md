@@ -1,192 +1,125 @@
-# Struktur Cockpit – CRM für Vertrieb und Vertriebsstruktur
+# Struktur Cockpit – Vertriebs- und Führungssystem
 
-Erste funktionsfähige Version (Pilot) für den Vertrieb von Edelmetall-Sparplänen:
-Interessenten, Gespräche, Termine, Follow-ups, Verkaufschancen, Teams und
-nachvollziehbare Kennzahlen – mit serverseitig durchgesetzten Rollenrechten.
+Demo eines individuellen Systems für Tom und seine Vertriebsstruktur im Bereich Edelmetall-Sparpläne:
+Interessenten, Vertriebsarbeit, Teamführung über mehrere Ebenen und Onboarding in einer Anwendung –
+mit echter Datenbank, Anmeldung und serverseitig geprüften Rechten.
 
-> Status: **Pilotversion für die lokale Demo und erste Tests mit wenigen Nutzern.**
-> Vor einem Produktivbetrieb müssen technische Sicherheit, Datenschutz, Hosting und
-> betriebliche Zuständigkeiten gesondert geprüft werden (siehe unten).
+> **Status: Demo / Pilotversion.** Alle Beispieldaten sind fiktiv. Vor einem Produktivbetrieb müssen
+> technische Sicherheit, Datenschutz, Hosting und betriebliche Zuständigkeiten gesondert geprüft werden.
+
+**Vorführung:** [`docs/VORFUEHRUNG.md`](docs/VORFUEHRUNG.md) – fünfminütige Anleitung für das Gespräch mit Tom.
 
 ---
 
-## Schnellstart (lokal)
+## Schnellstart
 
-Voraussetzung: **Node.js 20.11 oder neuer** (getestet mit Node 22). Keine weiteren Dienste nötig.
+Voraussetzung: **Node.js 20.11 oder neuer**. Keine weiteren Dienste.
 
 ```bash
 npm install
-npm run demo:reset      # erstellt data/demo.sqlite mit fiktiven Beispieldaten
-npm run dev             # API auf :3001, Oberfläche auf http://localhost:5173
+npm run demo:reset      # Demo-Datenbank mit fiktiver Struktur (17 Personen)
+npm run build && npm start   # http://localhost:3001
+# oder zum Entwickeln: npm run dev → http://localhost:5173
 ```
 
-Produktionsähnlicher Start (ein Prozess, Oberfläche wird vom Server ausgeliefert):
-
 ```bash
-npm run build
-npm start               # http://localhost:3001
-```
-
-Tests und Typprüfung:
-
-```bash
-npm test                # 26 API-Tests gegen echte Test-Datenbanken
+npm test                # 38 Tests (Abläufe, Rechte, Struktur, Kennzahlen, Vorführfälle)
 npm run typecheck
 ```
 
-### Demo-Zugänge (nur Demo-Datenbank, alle Personen fiktiv)
+### Drei Perspektiven
 
-Passwort für alle: **`demo-passwort`**. Auf der Anmeldeseite der Demo genügt auch ein Klick auf den Namen.
+Auf der Anmeldeseite oder oben rechts über **„Ansicht (Demo): Tom / Teamleiter / Vertriebspartner“**.
+Der Wechsel ist eine **echte Anmeldung** als Beispielperson – alle Zugriffsprüfungen gelten unverändert.
+Er funktioniert nur in einer als Demo markierten Datenbank (sonst HTTP 404).
 
-| Person          | E-Mail                          | Rolle             | Sieht                       |
-|-----------------|---------------------------------|-------------------|-----------------------------|
-| Anna Berger     | `admin@demo.local`              | Administrator     | alles, Verwaltung           |
-| Markus Feld     | `teamleitung.nord@demo.local`   | Teamleiter        | Team Nord                   |
-| Sabine Kurz     | `teamleitung.sued@demo.local`   | Teamleiter        | Team Süd                    |
-| Jonas Wirth     | `partner.nord1@demo.local`      | Vertriebspartner  | nur eigene Datensätze       |
-| Lea Hoffmann    | `partner.nord2@demo.local`      | Vertriebspartner  | nur eigene Datensätze       |
-| Can Yilmaz      | `partner.sued1@demo.local`      | Vertriebspartner  | nur eigene Datensätze       |
-| Mara Engel      | `partner.sued2@demo.local`      | Vertriebspartner  | nur eigene Datensätze       |
-
-`npm run demo:reset` setzt die Demo jederzeit auf den Ausgangszustand zurück.
-
-### Demo- und Echtdaten sind getrennt
-
-| | Demo | Echtbetrieb |
+| Ansicht | Beispielperson | Startseite |
 |---|---|---|
-| Datei | `data/demo.sqlite` | `data/crm.sqlite` (frei wählbar) |
-| Anlegen | `npm run demo:reset` | `npm run setup:prod` (fragt Admin-Zugang ab) |
-| Kennzeichnung | Banner „Demo-Umgebung“, Demo-Zugänge auf der Anmeldeseite | kein Banner, keine Zugangsliste |
-| Schutz | – | Das Seed-Skript verweigert jede Datei, die nicht als Demo markiert ist |
+| Tom | Tom (Demo), Administrator, Direktor | **Gesamtstruktur** – „Wie läuft meine Struktur und wo braucht jemand Unterstützung?“ |
+| Teamleiter | Markus Feld, Team Nord (mit Unterteam) | **Mein Team** – eigene Arbeit, direkte Partner, Unterteams, Einarbeitung |
+| Vertriebspartner | Nora Fink, in Einarbeitung | **Mein Tag** – „Was mache ich als Nächstes?“ |
 
-Umschalten über `DATABASE_PATH` in `.env` (Vorlage: `.env.example`). Datenbankdateien sind per
-`.gitignore` vom Repository ausgeschlossen.
+Alle weiteren Demo-Zugänge (Passwort `demo-passwort`) stehen aufklappbar auf der Anmeldeseite.
 
----
+### Fiktive Beispielstruktur
 
-## Was funktioniert – implementiert, simuliert, geplant
-
-### ✅ Implementiert (mit echter Datenhaltung, nach Neustart erhalten)
-
-**Übersicht (Dashboard)**
-- Handlungsbedarf (Stand heute): überfällige Aufgaben, Aufgaben der nächsten 7 Tage,
-  Verkaufschancen ohne Follow-up, vergangene Termine ohne Ergebnis.
-- Zeitraum: neue Interessenten, Termine vereinbart / fällig / wahrgenommen, Anträge, Abschlüsse –
-  jeweils mit Vergleich zur gleich langen Vorperiode.
-- Quoten mit sichtbarem Zähler und Nenner, „Keine Daten“ bei Nenner 0.
-- Filter: letzte 7 / 30 Tage, frei wählbar, Team, zuständige Person (im URL gespeichert).
-- **Jede Kennzahl öffnet die zugrunde liegenden Datensätze** (gleiche Abfrage wie der Zählwert).
-- Fällige Aufgaben direkt abhaken, nächste Termine.
-
-**Kontakte**
-- Anlegen, bearbeiten, suchen (Name, E-Mail, Telefon, Gruppencode, Einladende), filtern, archivieren
-  mit Grund, wiederherstellen.
-- Betreuungsperson und Teamzuordnung getrennt; Einladende, Gruppencode, Webinar-Herkunft.
-- Verlauf: Notizen und Aktivitäten (Anruf, WhatsApp, E-Mail, Zoom, Treffen), Phasenwechsel,
-  Termine, erledigte Aufgaben – chronologisch.
-- Mehrere Verkaufschancen je Person.
-- E-Mail-Normalisierung und **Dublettenhinweis** (gleiche E-Mail stark, gleiche Telefonnummer schwach);
-  Anlage nur nach bewusster Bestätigung, **keine automatische Zusammenführung**.
-  Fremde Datensätze werden dabei nicht offengelegt („bereits in einem anderen Bereich erfasst“).
-- Dubletten-Übersicht, CSV-Export (Excel-tauglich, Schutz vor Formel-Injektion).
-- Umverteilung an eine andere Betreuung nimmt offene Chancen, offene Aufgaben und künftige Termine mit.
-
-**Pipeline**
-- Phasen: Neu → Kontakt aufgenommen → Termin vereinbart → Gespräch durchgeführt →
-  Antrag eingereicht → Abgeschlossen / Verloren (Namen, Reihenfolge, weitere offene Phasen konfigurierbar).
-- Wechsel per Auswahlfeld **oder** Drag-and-drop; optionaler Kommentar und nächster Schritt.
-- Jeder Wechsel wird mit Zeitpunkt, Person, Von/Nach protokolliert (`stage_changes`).
-- Verlustgrund ist Pflicht bei „Verloren“.
-- „Antrag eingereicht“ (Datum bleibt erhalten) und „Abgeschlossen“ werden getrennt erfasst.
-
-**Termine, Aufgaben, Follow-ups**
-- Termine mit Art, Kanal, Status (geplant, bestätigt, wahrgenommen, nicht erschienen, abgesagt);
-  Bestätigungszeitpunkt wird einmalig gespeichert.
-- Ansicht „Ergebnis fehlt“ für vergangene Termine ohne Status-Pflege.
-- Aufgaben mit Fälligkeit, Zuständigkeit, Bezug zu Kontakt/Chance; abschließen, wieder öffnen,
-  überfällige erkennen.
-
-**Team, Rollen, Berechtigungen**
-- Administrator, Teamleiter, Vertriebspartner – **serverseitig bei jeder Abfrage durchgesetzt**
-  (zentral in `server/scope.ts`). Fremde Datensätze liefern 404, ohne ihre Existenz zu verraten.
-- Verwaltung (nur Admin): Zugänge, Teams und Teamleitung, Pipeline-Phasen, Änderungsprotokoll.
-- Deaktivierte Zugänge verlieren sofort alle Sitzungen.
-
-**Auswertung**
-- Team-Übersicht je Person mit Quoten (Zähler/Nenner), Summenzeile und neutralen
-  **Unterstützungshinweisen** (überfällige Aufgaben, Chancen ohne Follow-up, Termine ohne Ergebnis,
-  keine erfassten Aktivitäten).
-- Definitionen aller Kennzahlen in der Oberfläche und in [`docs/KENNZAHLEN.md`](docs/KENNZAHLEN.md).
-
-**CSV-Import** (z. B. Webinar-Anmeldungen aus Google Sheets)
-- Vorschau ohne Speichern, Spaltenerkennung, Fehler- und Dublettenprüfung (gegen Bestand und innerhalb der Datei),
-  Übernahme nur neuer Zeilen, Anmeldedatum wird übernommen.
-
-**Technik & Sicherheit**
-- Passwörter mit scrypt gehasht, HttpOnly-Session-Cookies (SameSite=Lax), CSRF-Header,
-  Login-Bremse, Sicherheits-Header (helmet), serverseitige Validierung (zod) mit deutschen Meldungen.
-- Änderungsprotokoll (`audit_log`) für Anlage, Änderung, Archivierung, Statuswechsel, Export, Import.
-- SQL-Migrationen (`server/db/migrations`), keine Geheimnisse im Frontend oder Repository.
-
-### 🟡 Simuliert / bewusst eingeschränkt
-- **Keine echten Nachrichten**: Termine und Aufgaben sind interne Hinweise; es werden keine E-Mails,
-  WhatsApp-Nachrichten oder Kalendereinladungen versendet.
-- **Keine Freigaben**: „Abgeschlossen“ wird nur dokumentiert – keine Unterschriften, Vertrags- oder Produktfreigaben.
-- **Sparrate** ist eine optionale Angabe je Chance; **Umsatz, Provision, Vertragsvolumen** sind nicht
-  implementiert, weil die betrieblichen Definitionen offen sind. Es werden keine Umsatzwerte angezeigt.
-- Demo-Daten sind fiktiv und relativ zum heutigen Datum erzeugt.
-
-### 🔜 Geplant (Architektur vorbereitet, nicht umgesetzt)
-Recruiting, Onboarding (5 Cs), Kurs-Verknüpfung (Skool-Links), Webinar-Verwaltung,
-Live-Integrationen (Tally, Make, Zoom, Brevo, Google Sheets), Teaching-Socials-Anbindung,
-KI-Zusammenfassungen. Details und Vorgehen: [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md).
+```
+Tom (Demo) – Direktor
+├─ Markus Feld – Teamleiter · Team Nord
+│   ├─ Jonas Wirth, Lea Hoffmann (Senior-Partner), Kim Vogel (in Einarbeitung)
+│   └─ Paul Brenner – führt Unterteam Nord-Ost, Stufe Senior-Partner
+│        └─ Nora Fink (in Einarbeitung), Timo Albers, Elif Demir
+├─ Sabine Kurz – Teamleiterin · Team Süd
+│   ├─ Can Yilmaz, Mara Engel
+│   └─ Felix Lang – führt Unterteam Süd-West, Stufe Vertriebspartner
+│        └─ Jana Roth (in Einarbeitung), Ole Peters
+└─ Lisa Brandt, Ben Kraus – direkt bei Tom
+```
+Zwei Führungsebenen unter Tom, 12 Vertriebspartner, 4 Führungskräfte. Paul und Felix zeigen, dass
+**Karrierestufe und Führungsverantwortung getrennt** sind.
 
 ---
 
-## Technische Entscheidungen (kurz begründet)
+## Änderungen in dieser Überarbeitung (Version 2)
 
-| Entscheidung | Begründung |
+- **Verschachtelte Struktur:** zuständige Führungsperson je Person; Sichtbarkeit für Teamleiter = gesamte Unterstruktur (rekursiv, serverseitig). Karrierestufe als eigenes Feld ohne Einfluss auf Rechte. Zyklenschutz und Protokoll für Strukturwechsel.
+- **Drei Startseiten** (Gesamtstruktur / Mein Team / Mein Tag) und **Demo-Ansichtswechsel**.
+- **Strukturbaum** (ausklappbar, auf dem Handy als Liste) und **Personen-Detail** mit eigener Leistung, direktem Team, gesamter Unterstruktur, offenen Aufgaben, Reviews, Onboarding und Hinweisen; Aktionen „Aufgabe vereinbaren“ und „Review vereinbaren“.
+- **Zentraler Eingang** mit Quellen Webseite, Meta Ads, Produkt-Webinar, Karriere-Webinar, Empfehlung; nachvollziehbare Zuteilungsregel; erste Aufgabe; Schutz vor Doppelkontakten bei erneuter Anmeldung. **„Beispielanfrage simulieren“** (nur Demo).
+- **Gespräch dokumentieren** als ein Vorgang (Notiz, Termin wahrgenommen, Phase, nächster Schritt, Follow-up); Schnellaktionen **Antrag erfassen / Abschluss dokumentieren / Verlust**.
+- **Kennzahlen:** neu „Kontaktiert“ und „Gespräche dokumentiert“; Filter **Letzte 7 Tage / Laufender Monat / Benutzerdefiniert** und **Eigene Leistung / Direktes Team / Gesamte Unterstruktur**.
+- **Hinweise als beobachtbare Sachverhalte** (überfällige Follow-ups, Chancen ohne nächsten Schritt, Termine ohne Ergebnis, Interessenten ohne Erstkontakt, Feedback offen, kein Review geplant).
+- **Onboarding nach den fünf Cs** mit Mentor, Buddy, Fälligkeiten, Feedback, Reviews und drei getrennten Nachweisen; **Betreuerseite** für Mentoren und Führungskräfte.
+- **Kursbereich** mit Modulen, Lektionen, Video-Platzhalter, Materialien und Praxisaufgabe, verbunden mit dem Lernplan.
+- Datenbank-Migration `002` – bestehende Datenbanken aus Version 1 werden ohne Datenverlust angehoben (geprüft).
+
+---
+
+## Funktionierend · Simuliert · Noch nicht umgesetzt
+
+### ✅ Funktionierend (echte Speicherung, nach Neustart erhalten, serverseitig geprüft)
+- Anmeldung, Sitzungen, Rollen; Sichtbarkeit nach Unterstruktur; fremde Datensätze → 404
+- Kontakte (anlegen, bearbeiten, suchen, archivieren, Dublettenhinweis, CSV-Import/-Export), Herkunft, Einladende ≠ Betreuung
+- Pipeline mit protokollierten Phasenwechseln, Antrag ≠ Abschluss, Verlustgrund
+- Termine, Aufgaben, Führungsaufgaben mit Personenbezug, Gespräch dokumentieren
+- Eingang mit Zuteilungsregel und Doppelanmeldungs-Erkennung (die Verarbeitungsfunktion ist für spätere Integrationen ausgelegt)
+- Struktur, Personen-Detail, Reviews, Hinweise
+- Kennzahlen aus Datensätzen, Drilldown, Quoten mit Zähler/Nenner, „Keine Daten“ bei Nenner 0
+- Onboarding (5 Cs) mit getrennten Nachweisen, Mentorfeedback, Betreuerseite; Kursfortschritt
+- Verwaltung: Zugänge, Führungsperson, Karrierestufe, Teams, Phasen, Änderungsprotokoll
+
+### 🟡 Simuliert
+- **Eingang:** „Beispielanfrage simulieren“ erzeugt fiktive Anfragen. **Keine** Anbindung an Webseite, Meta, Zoom oder Webinar-Tools.
+- **Demo-Ansichtswechsel:** Anmeldung als Beispielperson ohne Passwort – nur in der Demo-Datenbank.
+- **Kursinhalte:** Platzhalter-Texte, Video-Platzhalter, Materialnamen ohne Dateien. Keine Skool-Synchronisierung.
+- Keine echten Nachrichten oder Einladungen (Aufgaben/Reviews sind interne Einträge).
+
+### 🔜 Noch nicht umgesetzt (offene Punkte)
+- **Historische Strukturzuordnung:** Ergebnisse zählen zur *aktuellen* Person und Struktur. Strukturwechsel werden protokolliert (`structure_changes`), frühere Ergebnisse aber nicht nach der damaligen Zuordnung ausgewertet.
+- Recruiting-Pipeline für Karriere-Interessenten (heute: Kontakt + Aufgabe an Führungskraft, ohne eigene Bewerberphasen)
+- Umsatz, Provision, Vertragsvolumen (Definitionen offen; nur optionale Sparrate als Angabe)
+- Echte Integrationen (Tally, Make, Zoom, Brevo, Google Sheets, Teaching Socials), Kursverwaltung in der Oberfläche
+- Freigabeprozesse, Unterschriften, KI-Funktionen
+- Vergleich zwischen Teams für Teamleiter (bewusst weggelassen; wäre nur mit zusammengefassten Kennzahlen zulässig)
+
+---
+
+## Technik
+
+| Bereich | Umsetzung |
 |---|---|
-| **TypeScript durchgängig** | Eine Sprache für Server und Oberfläche, gemeinsame Auswahllisten (`shared/enums.ts`). |
-| **Express + SQLite (better-sqlite3)** | Echte relationale Datenbank ohne Server, Betrieb ohne Kosten, Backup = Datei kopieren. Wechsel auf PostgreSQL später möglich (Standard-SQL, zentrale Datenzugriffe). |
-| **SQL-Migrationen statt ORM** | Volle Transparenz über Schema und Abfragen, insbesondere für Kennzahlen und Berechtigungsfilter. |
-| **React + Vite** | Verbreitet, schnell, gute Bedienbarkeit auf Desktop und iPad. |
-| **Eigenes CSS mit Design-Tokens** | Ruhiges Erscheinungsbild ohne schweres UI-Framework; Farben zentral in `web/src/theme.css`. |
-| **zod-Validierung auf dem Server** | Jede Eingabe wird serverseitig geprüft, unabhängig von der Oberfläche. |
+| Server | Node.js, Express, SQLite (better-sqlite3), SQL-Migrationen in `server/db/migrations` |
+| Rechte | zentral in `server/scope.ts` (Unterstruktur über `users.manager_id`, rekursiv) |
+| Kennzahlen | zentral in `server/metrics.ts`, Definitionen in [`docs/KENNZAHLEN.md`](docs/KENNZAHLEN.md) |
+| Oberfläche | React, Vite, eigenes CSS mit Design-Tokens (`web/src/theme.css`) |
+| Tests | Vitest + Supertest gegen echte Test-Datenbanken |
 
-Produktname und Untertitel: `APP_NAME`, `APP_TAGLINE` in `.env`. Farben/Logo: `web/src/theme.css`, `web/src/components/Layout.tsx`.
-
-## Projektstruktur
-
-```
-server/            API (Express)
-  db/migrations/   SQL-Schema (versioniert)
-  routes/          Kontakte, Pipeline, Termine/Aufgaben, Kennzahlen, Import, Verwaltung
-  scope.ts         zentrale Berechtigungsregeln
-  metrics.ts       zentrale Kennzahl-Definitionen
-shared/enums.ts    Auswahllisten für Server und Oberfläche
-web/src/           Oberfläche (React)
-scripts/           Demo-Daten, Admin-Einrichtung
-tests/             API-Tests (Abläufe, Berechtigungen, Kennzahlen, Import)
-docs/              Kennzahlen, Architektur & Ausbaustufen
-```
-
-## Was die Tests abdecken
-
-- Kontakt anlegen und nach Neustart (neue DB-Verbindung, neue App-Instanz) wiederfinden
-- Verkaufschance verschieben, Protokoll mit Zeitpunkt/Person/Kommentar, Antrag ≠ Abschluss, Verlustgrund Pflicht
-- Aufgabe anlegen, als überfällig erkennen, abschließen
-- Dublettenhinweis bei gleicher normalisierter E-Mail (auch bereichsübergreifend ohne Datenpreisgabe)
-- Kennzahlen und Quoten anhand kontrollierter Daten mit fester Uhr, inkl. Zeitzonengrenzen, Nenner 0, Drilldown = Zählwert
-- Partner kann fremde Datensätze weder lesen, ändern noch Kinddatensätze anhängen
-- Teamleiter sehen ausschließlich ihren Bereich; Verwaltung nur für Admins; Deaktivierung wirkt sofort
-- CSV-Import mit Vorschau, Dubletten und Fehlern
+Demo- und Echtdaten liegen in getrennten Dateien (`data/demo.sqlite` bzw. per `npm run setup:prod` angelegte
+Echt-Datenbank). Das Demo-Skript verweigert jede Datei, die nicht als Demo markiert ist.
+Architektur und Ausbaupfad: [`docs/ARCHITEKTUR.md`](docs/ARCHITEKTUR.md).
 
 ## Vor einem Produktivbetrieb zu klären
-
-Diese Version behauptet **keine** DSGVO-Konformität. Offen sind u. a.:
-Hosting (Standort, Auftragsverarbeitung), HTTPS und `COOKIE_SECURE=true`, Backups und
-Wiederherstellung, Lösch- und Aufbewahrungsfristen, Auskunftsprozesse, Rollen- und
-Verantwortlichkeiten (Verantwortlicher vs. Vertriebspartner), Passwort-Richtlinie und ggf.
-Zwei-Faktor-Anmeldung, Penetrationstest, Protokollierung von Lesezugriffen.
-Es werden bewusst **nur Kontakt- und Vertriebsdaten** gespeichert – keine Ausweis-, Bank- oder Vertragsunterlagen.
+Keine pauschale DSGVO-Konformität. Offen sind u. a. Hosting und Auftragsverarbeitung, HTTPS
+(`COOKIE_SECURE=true`), Backups, Lösch- und Aufbewahrungsfristen, Rollen- und Verantwortlichkeiten
+zwischen Tom und den Partnern, Passwort-Richtlinie/Zwei-Faktor-Anmeldung, Sicherheitsprüfung.
+Gespeichert werden nur Kontakt- und Vertriebsdaten – keine Ausweis-, Bank- oder Vertragsunterlagen.

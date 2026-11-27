@@ -200,6 +200,9 @@ export function StageChangeDialog({ opp, target, onClose, onDone }: { opp: any; 
     <Modal title={`„${opp.title}“ → ${target.name}`} open onClose={onClose}>
       <form className="form" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
         <ErrorBox error={f.error} />
+        {!!target.marks_application && (
+          <Alert tone="info">„Antrag eingereicht“ ist noch kein Abschluss. Den tatsächlichen Abschluss dokumentieren Sie später separat. Eine optionale monatliche Sparrate tragen Sie über „Bearbeiten“ an der Verkaufschance ein.</Alert>
+        )}
         {target.kind === 'won' && (
           <Alert tone="info">„Abgeschlossen“ dokumentiert einen tatsächlich zustande gekommenen Abschluss. Das System erteilt keine Freigaben und löst nichts automatisch aus.</Alert>
         )}
@@ -390,13 +393,91 @@ export function ActivityForm({ contactId, onSaved }: { contactId: number; onSave
       <TextArea label="Notiz oder Gesprächsverlauf" value={v.body} onChange={f.set('body')} error={f.errors.body} rows={2} />
       <div className="row">
         <div style={{ width: 170 }}>
-          <SelectField label="Art" value={v.type} onChange={f.set('type')} options={optionsFrom(ACTIVITY_TYPES)} />
+          <SelectField label="Art" value={v.type} onChange={f.set('type')} options={optionsFrom(ACTIVITY_TYPES).filter((o) => o.value !== 'eingang' && o.value !== 'gespraech')} />
         </div>
         <div style={{ width: 220 }}>
           <TextField label="Zeitpunkt (leer = jetzt)" type="datetime-local" value={v.occurred_at} onChange={f.set('occurred_at')} />
         </div>
         <div className="spacer" />
         <button className="btn primary" disabled={f.busy || !v.body.trim()} style={{ alignSelf: 'flex-end' }}>Eintragen</button>
+      </div>
+    </form>
+  );
+}
+
+/* ---------------------------------------------------------------- Gespräch dokumentieren */
+export function ConversationForm({ contact, opportunities, appointments, onSaved, onCancel }: { contact: any; opportunities: any[]; appointments: any[]; onSaved: () => void; onCancel: () => void }) {
+  const toast = useToast();
+  const openOpps = opportunities.filter((o) => o.stage_kind === 'open');
+  const openAppts = appointments.filter((a) => ['geplant', 'bestaetigt'].includes(a.status));
+  const nearest = [...openAppts].sort((a, b) => Math.abs(Date.parse(a.starts_at) - Date.now()) - Math.abs(Date.parse(b.starts_at) - Date.now()))[0];
+  const f = useForm({
+    occurred_at: toLocalInput(new Date().toISOString()),
+    summary: '',
+    opportunity_id: String(openOpps[0]?.id ?? ''),
+    appointment_id: String(nearest?.id ?? ''),
+    move_stage: true,
+    next_step: '',
+    next_step_due: '',
+    followup: true,
+    followup_title: 'Nachfassen nach Gespräch',
+    followup_due: addDaysYmd(todayYmd(), 2),
+  });
+  const v = f.values;
+  const submit = () =>
+    f
+      .run(async () => {
+        const r = await api.post('/activities/conversation', {
+          contact_id: contact.id,
+          occurred_at: v.occurred_at ? new Date(v.occurred_at).toISOString() : undefined,
+          summary: v.summary,
+          opportunity_id: v.opportunity_id ? Number(v.opportunity_id) : null,
+          appointment_id: v.appointment_id ? Number(v.appointment_id) : null,
+          move_stage: v.move_stage,
+          next_step: v.next_step,
+          next_step_due: v.next_step_due,
+          followup_title: v.followup ? v.followup_title : '',
+          followup_due: v.followup ? v.followup_due : '',
+        });
+        toast(r.stage_moved ? 'Gespräch dokumentiert – Phase aktualisiert' : 'Gespräch dokumentiert');
+        onSaved();
+      })
+      .catch(() => {});
+  return (
+    <form className="form" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+      <ErrorBox error={f.error} />
+      <div className="form-grid">
+        <TextField label="Datum und Uhrzeit" type="datetime-local" value={v.occurred_at} onChange={f.set('occurred_at')} />
+        {openAppts.length > 0 && (
+          <SelectField label="Zugehöriger Termin" value={v.appointment_id} onChange={f.set('appointment_id')} placeholder="– keiner –" options={openAppts.map((a) => ({ value: a.id, label: `${a.title}, ${new Date(a.starts_at).toLocaleDateString('de-DE')}` }))} help="Wird als „wahrgenommen“ markiert." />
+        )}
+      </div>
+      <TextArea label="Gesprächszusammenfassung" required value={v.summary} onChange={f.set('summary')} error={f.errors.summary} rows={4} help="Ziele, Fragen und Vereinbarungen – keine Bank- oder Ausweisdaten." />
+      {openOpps.length > 0 && (
+        <div className="form-grid">
+          <SelectField label="Verkaufschance" value={v.opportunity_id} onChange={f.set('opportunity_id')} placeholder="– keine –" options={openOpps.map((o) => ({ value: o.id, label: `${o.title} (${o.stage_name})` }))} />
+          <label className="row" style={{ gap: 8, alignSelf: 'end', paddingBottom: 8 }}>
+            <input type="checkbox" checked={v.move_stage} onChange={(e) => f.set('move_stage')(e.target.checked)} /> Phase auf „Gespräch durchgeführt“ setzen
+          </label>
+          <TextField label="Nächster Schritt" value={v.next_step} onChange={f.set('next_step')} />
+          <TextField label="bis" type="date" value={v.next_step_due} onChange={f.set('next_step_due')} />
+        </div>
+      )}
+      <fieldset className="group">
+        <legend>Follow-up</legend>
+        <label className="row" style={{ gap: 8, marginBottom: 8 }}>
+          <input type="checkbox" checked={v.followup} onChange={(e) => f.set('followup')(e.target.checked)} /> Follow-up-Aufgabe anlegen
+        </label>
+        {v.followup && (
+          <div className="form-grid">
+            <TextField label="Aufgabe" value={v.followup_title} onChange={f.set('followup_title')} />
+            <TextField label="Fällig am" type="date" value={v.followup_due} onChange={f.set('followup_due')} />
+          </div>
+        )}
+      </fieldset>
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onCancel}>Abbrechen</button>
+        <button className="btn primary" disabled={f.busy || !v.summary.trim()}>Gespräch speichern</button>
       </div>
     </form>
   );

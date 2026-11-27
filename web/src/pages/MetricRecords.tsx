@@ -17,6 +17,8 @@ export function MetricRecordsPage() {
   const m = data?.metric;
   const team = meta.teams.find((t) => t.id === Number(sp.get('team_id')))?.name;
   const owner = sp.get('owner_id') ? userName(meta, Number(sp.get('owner_id'))) : null;
+  const scopeLabel = { own: 'Eigene Leistung', team: 'Direktes Team', structure: 'Gesamte Unterstruktur' }[sp.get('scope') ?? ''] ?? null;
+  const person = sp.get('person_id') ? userName(meta, Number(sp.get('person_id'))) : sp.get('scope') ? meta.user.name : null;
 
   return (
     <>
@@ -28,6 +30,7 @@ export function MetricRecordsPage() {
               {m.kind === 'period' ? `Zeitraum ${fmtDate(data.period.from)} – ${fmtDate(data.period.to)}` : 'Stand heute'}
               {team && ` · ${team}`}
               {owner && ` · ${owner}`}
+              {person && ` · ${person}`}{scopeLabel && ` – ${scopeLabel}`}
             </>
           )
         }
@@ -49,7 +52,7 @@ export function MetricRecordsPage() {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>{m.entity === 'contact' ? 'Kontakt' : m.entity === 'task' ? 'Aufgabe' : m.entity === 'appointment' ? 'Termin' : 'Verkaufschance'}</th>
+                      <th>{m.entity === 'contact' ? 'Kontakt' : m.entity === 'task' ? 'Aufgabe' : m.entity === 'appointment' ? 'Termin' : m.entity === 'activity' ? 'Gespräch' : 'Verkaufschance'}</th>
                       <th>{m.entity === 'contact' ? 'E-Mail' : 'Kontakt'}</th>
                       <th>{m.entity === 'contact' ? 'Angelegt' : m.entity === 'task' ? 'Fällig' : m.entity === 'appointment' ? 'Termin' : 'Datum'}</th>
                       <th>{m.entity === 'opportunity' ? 'Phase' : m.entity === 'appointment' ? 'Status' : m.entity === 'contact' ? 'Quelle' : ''}</th>

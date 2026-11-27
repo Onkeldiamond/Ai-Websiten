@@ -19,6 +19,12 @@ export function LoginPage() {
       await reload();
     }).catch(() => {});
 
+  const persona = (key: string) =>
+    f.run(async () => {
+      await api.post('/demo/switch', { persona: key });
+      await reload();
+    }).catch(() => {});
+
   return (
     <div className="login-page">
       <aside className="login-aside">
@@ -49,13 +55,26 @@ export function LoginPage() {
           </form>
           {cfg?.mode === 'demo' && cfg.demoAccounts.length > 0 && (
             <div className="demo-users">
-              <strong>Demo-Zugänge</strong> <span className="muted">(fiktive Personen, Passwort: <code>{cfg.demoPassword}</code>)</span>
-              {cfg.demoAccounts.map((a) => (
-                <button key={a.email} type="button" onClick={() => submit(a.email, cfg.demoPassword!)}>
-                  <span>{a.name}</span>
-                  <span className="muted">{ROLES[a.role]}</span>
+              <strong>Demo: Ansicht wählen</strong> <span className="muted">(fiktive Beispielpersonen)</span>
+              {[
+                ['tom', 'Tom', 'Gesamtstruktur'],
+                ['teamleiter', 'Teamleiter (Markus Feld)', 'Mein Team'],
+                ['partner', 'Vertriebspartnerin (Nora Fink)', 'Mein Tag'],
+              ].map(([key, label, view]) => (
+                <button key={key} type="button" onClick={() => persona(key)}>
+                  <span><strong>{label}</strong></span>
+                  <span className="muted">{view}</span>
                 </button>
               ))}
+              <details style={{ marginTop: 12 }}>
+                <summary className="small">Alle Demo-Zugänge (Passwort: <code>{cfg.demoPassword}</code>)</summary>
+                {cfg.demoAccounts.map((a) => (
+                  <button key={a.email} type="button" onClick={() => submit(a.email, cfg.demoPassword!)}>
+                    <span>{a.name}</span>
+                    <span className="muted">{ROLES[a.role]}</span>
+                  </button>
+                ))}
+              </details>
             </div>
           )}
         </div>

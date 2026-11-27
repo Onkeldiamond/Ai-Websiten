@@ -61,7 +61,7 @@ export function TasksPage() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="cell-title" style={t.completed_at ? { textDecoration: 'line-through', color: 'var(--text-3)' } : undefined}>{t.title}</div>
               <div className="cell-sub">
-                {t.contact_id ? <Link to={`/kontakte/${t.contact_id}`}>{t.contact_name}</Link> : 'Ohne Kontakt'}
+                {t.contact_id ? <Link to={`/kontakte/${t.contact_id}`}>{t.contact_name}</Link> : t.related_user_id ? <>Führung · Bezug: <Link to={`/struktur/${t.related_user_id}`}>{t.related_name}</Link></> : 'Ohne Kontakt'}
                 {t.opportunity_title && ` · ${t.opportunity_title}`} · {t.assignee_name}
                 {t.details && ` · ${t.details}`}
               </div>

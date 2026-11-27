@@ -107,9 +107,9 @@ export function ContactsPage() {
                   <th>Telefon</th>
                   <th>Quelle / Herkunft</th>
                   <th>Betreuung</th>
-                  <th className="r">Offene Chancen</th>
+                  <th>Status</th>
                   <th>Nächste Aufgabe</th>
-                  <th>Angelegt</th>
+                  <th>Eingang</th>
                 </tr>
               </thead>
               <tbody>
@@ -132,7 +132,7 @@ export function ContactsPage() {
                       {c.owner_name}
                       <div className="cell-sub">{c.team_name ?? 'Kein Team'}</div>
                     </td>
-                    <td className="r num">{c.open_opportunities || '–'}</td>
+                    <td>{c.status_stage ? <Badge tone={c.open_opportunities ? 'info' : undefined}>{c.status_stage}</Badge> : <span className="muted small">–</span>}</td>
                     <td className="nowrap">
                       {c.next_task_due ? <Badge tone={c.next_task_due < today ? 'danger' : c.next_task_due === today ? 'warn' : undefined}>{relativeDays(c.next_task_due, today)}</Badge> : <span className="muted">–</span>}
                     </td>

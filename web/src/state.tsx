@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from './api';
 
 export type Role = 'admin' | 'teamleiter' | 'partner';
-export interface Me { id: number; name: string; email: string; role: Role; team_id: number | null; ledTeamIds: number[] }
-export interface UserRef { id: number; name: string; role: Role; team_id: number | null; active: number }
+export interface Me { id: number; name: string; email: string; role: Role; team_id: number | null; manager_id: number | null; ledTeamIds: number[]; downlineIds: number[] }
+export interface UserRef { id: number; name: string; role: Role; team_id: number | null; manager_id: number | null; career_level: string | null; active: number }
 export interface TeamRef { id: number; name: string; leader_id: number | null }
 export interface Stage { id: number; key: string; name: string; sort_order: number; kind: 'open' | 'won' | 'lost'; marks_application: number; active: number }
 export interface Meta {
@@ -12,6 +12,8 @@ export interface Meta {
   users: UserRef[];
   teams: TeamRef[];
   stages: Stage[];
+  mentees: number[];
+  hasPlan: boolean;
 }
 
 interface Ctx {
@@ -54,6 +56,8 @@ export const useMetaCtx = () => useContext(MetaCtx);
 /** Nur innerhalb geschützter Seiten verwenden. */
 export const useMeta = () => useContext(MetaCtx).meta!;
 
-export const canManageTeam = (m: Meta) => m.user.role === 'admin' || (m.user.role === 'teamleiter' && m.user.ledTeamIds.length > 0);
+export const canManageTeam = (m: Meta) => m.user.role === 'admin' || (m.user.role === 'teamleiter' && m.user.downlineIds.length > 0);
+export const isLeader = (m: Meta) => m.user.role === 'admin' || m.user.downlineIds.length > 0 || m.mentees.length > 0;
+export const homeTitle = (m: Meta) => (m.user.role === 'admin' ? 'Gesamtstruktur' : m.user.role === 'teamleiter' ? 'Mein Team' : 'Mein Tag');
 export const userName = (m: Meta, id: number | null | undefined) => m.users.find((u) => u.id === id)?.name ?? '–';
 export const activeStages = (m: Meta) => m.stages.filter((s) => s.active).sort((a, b) => a.sort_order - b.sort_order);

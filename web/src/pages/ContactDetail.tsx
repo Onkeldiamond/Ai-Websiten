@@ -1,19 +1,20 @@
-import { ArrowLeft, ArrowRightLeft, CalendarClock, Check, Mail, MessageCircle, Pencil, Phone, StickyNote, Users, Video } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, CalendarClock, Check, Inbox, Mail, MessageCircle, MessagesSquare, Pencil, Phone, StickyNote, Users, Video } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ACTIVITY_TYPES, APPOINTMENT_STATUS, ARCHIVE_REASONS, CONTACT_SOURCES } from '../../../shared/enums';
 import { api } from '../api';
-import { ActivityForm, AppointmentForm, ContactForm, OpportunityForm, StageSelect, TaskForm } from '../components/forms';
+import { ActivityForm, AppointmentForm, ContactForm, ConversationForm, OpportunityForm, StageChangeDialog, StageSelect, TaskForm } from '../components/forms';
+import { useMeta, type Stage } from '../state';
 import { Alert, Badge, Card, Empty, ErrorBox, Modal, PageHeader, SelectField, Spinner, optionsFrom, useLoad, useToast } from '../components/ui';
 import { fmtDate, fmtDateTime, fmtEur, fullName, relativeDays, todayYmd } from '../format';
 
 const ACT_ICON: Record<string, ReactNode> = {
   notiz: <StickyNote size={14} />, anruf: <Phone size={14} />, whatsapp: <MessageCircle size={14} />, email: <Mail size={14} />,
-  zoom: <Video size={14} />, treffen: <Users size={14} />, sonstiges: <StickyNote size={14} />,
+  zoom: <Video size={14} />, treffen: <Users size={14} />, sonstiges: <StickyNote size={14} />, gespraech: <MessagesSquare size={14} />, eingang: <Inbox size={14} />,
 };
 const apptTone = (s: string) => (s === 'wahrgenommen' ? 'ok' : s === 'bestaetigt' ? 'info' : s === 'nicht_erschienen' ? 'danger' : s === 'abgesagt' ? undefined : 'warn');
 
-type Dialog = null | 'edit' | 'archive' | 'opp' | 'appt' | 'task' | { opp: any } | { appt: any };
+type Dialog = null | 'edit' | 'archive' | 'opp' | 'appt' | 'task' | 'conversation' | { opp: any } | { appt: any };
 
 export function ContactDetailPage() {
   const { id } = useParams();
@@ -22,12 +23,15 @@ export function ContactDetailPage() {
   const [tab, setTab] = useState<'verlauf' | 'chancen' | 'termine' | 'aufgaben'>('verlauf');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [archiveReason, setArchiveReason] = useState('');
+  const meta = useMeta();
+  const [stageTarget, setStageTarget] = useState<{ opp: any; target: Stage } | null>(null);
+  const stageBy = (key: string) => meta.stages.find((s) => s.key === key && s.active);
   const close = () => setDialog(null);
   const saved = () => (close(), reload());
 
   if (error) return <><PageHeader title="Kontakt" actions={<Link to="/kontakte" className="btn"><ArrowLeft size={16} /> Zur Liste</Link>} /><ErrorBox error={error} /></>;
   if (!data) return <Spinner />;
-  const { contact: c, opportunities, appointments, tasks, activities, stageHistory, duplicates } = data;
+  const { contact: c, opportunities, appointments, tasks, activities, stageHistory, duplicates, inbound } = data;
   const today = todayYmd();
   const openTasks = tasks.filter((t: any) => !t.completed_at);
 
@@ -81,13 +85,23 @@ export function ContactDetailPage() {
           <div>
             <h1>{fullName(c)}</h1>
             <div className="row" style={{ gap: 6, marginTop: 4 }}>
-              <span className="muted">Betreut von {c.owner_name} · {c.team_name ?? 'kein Team'}</span>
+              <span className="muted">Betreut von {c.owner_name} · {c.team_name ?? 'kein Team'}{c.inviter_name && ` · eingeladen von ${c.inviter_name}`}</span>
+              {(() => {
+                const openOpp = opportunities.find((o: any) => o.stage_kind === 'open');
+                return openOpp ? <Badge tone="info">Status: {openOpp.stage_name}</Badge> : opportunities.length ? <Badge>Kein offener Vorgang</Badge> : <Badge>Ohne Verkaufschance</Badge>;
+              })()}
+              {(() => {
+                const t = openTasks[0];
+                return t ? <Badge tone={t.due_date < today ? 'danger' : undefined}>Nächster Schritt: {t.title} · {relativeDays(t.due_date, today)}</Badge> : <Badge tone="warn">Kein nächster Schritt geplant</Badge>;
+              })()}
               {c.archived_at && <Badge>Archiviert: {ARCHIVE_REASONS[c.archive_reason as keyof typeof ARCHIVE_REASONS] ?? c.archive_reason}</Badge>}
               {duplicates.visible.length + duplicates.hiddenCount > 0 && <Badge tone="warn">Mögliche Dublette</Badge>}
             </div>
           </div>
         </div>
         <div className="page-actions">
+          <button className="btn primary" onClick={() => setDialog('conversation')}><MessagesSquare size={15} /> Gespräch dokumentieren</button>
+          <button className="btn" onClick={() => setDialog('task')}>Aufgabe anlegen</button>
           <button className="btn" onClick={() => setDialog('edit')}><Pencil size={15} /> Bearbeiten</button>
           {c.archived_at ? <button className="btn" onClick={unarchive}>Wiederherstellen</button> : <button className="btn danger" onClick={() => setDialog('archive')}>Archivieren</button>}
         </div>
@@ -143,6 +157,15 @@ export function ContactDetailPage() {
                     )}
                   </div>
                   <div className="row" style={{ gap: 6 }}>
+                    {o.stage_kind === 'open' && !o.application_submitted_at && stageBy('antrag') && (
+                      <button className="btn sm" onClick={() => setStageTarget({ opp: o, target: stageBy('antrag')! })}>Antrag erfassen</button>
+                    )}
+                    {o.stage_kind === 'open' && stageBy('abgeschlossen') && (
+                      <button className="btn sm" onClick={() => setStageTarget({ opp: o, target: stageBy('abgeschlossen')! })}>Abschluss dokumentieren</button>
+                    )}
+                    {o.stage_kind === 'open' && stageBy('verloren') && (
+                      <button className="btn sm ghost" onClick={() => setStageTarget({ opp: o, target: stageBy('verloren')! })}>Verlust</button>
+                    )}
                     <div style={{ width: 210 }}><StageSelect opp={o} onChanged={reload} /></div>
                     <button className="icon-btn" aria-label="Verkaufschance bearbeiten" onClick={() => setDialog({ opp: o })}><Pencil size={15} /></button>
                   </div>
@@ -204,9 +227,22 @@ export function ContactDetailPage() {
               <dt>Einladende Person</dt><dd>{c.inviter_name ?? '–'}</dd>
               <dt>Gruppencode</dt><dd>{c.group_code ?? '–'}</dd>
               <dt>Webinar</dt><dd>{c.webinar_origin ?? '–'}</dd>
-              <dt>Angelegt</dt><dd>{fmtDateTime(c.created_at)}<div className="small muted">von {c.created_by_name}</div></dd>
+              <dt>Eingegangen</dt><dd>{fmtDateTime(c.created_at)}<div className="small muted">von {c.created_by_name}</div></dd>
             </dl>
           </Card>
+          {inbound.length > 0 && (
+            <Card title="Eingänge" hint="Alle Anfragen und Anmeldungen dieser Person" flush>
+              {inbound.map((i: any) => (
+                <div className="list-item" key={i.id}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="cell-title">{CONTACT_SOURCES[i.source as keyof typeof CONTACT_SOURCES] ?? i.source} {i.is_simulated ? <Badge tone="gold">Beispiel</Badge> : null}</div>
+                    <div className="cell-sub">{fmtDateTime(i.received_at)}{i.inviter_name && ` · eingeladen von ${i.inviter_name}`}{i.group_code && ` · ${i.group_code}`}</div>
+                    <div className="cell-sub">{i.outcome === 'neu_angelegt' ? 'Kontakt angelegt' : 'Erneute Anmeldung – zugeordnet'}{i.assigned_name && ` · zuständig: ${i.assigned_name}`}</div>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
           {duplicates.visible.length + duplicates.hiddenCount > 0 && (
             <Card title="Mögliche Dubletten" hint="Keine automatische Zusammenführung">
               {duplicates.visible.map((d: any) => (
@@ -222,6 +258,10 @@ export function ContactDetailPage() {
         </div>
       </div>
 
+      <Modal title={`Gespräch dokumentieren: ${fullName(c)}`} open={dialog === 'conversation'} onClose={close} wide>
+        {dialog === 'conversation' && <ConversationForm contact={c} opportunities={opportunities} appointments={appointments} onCancel={close} onSaved={saved} />}
+      </Modal>
+      {stageTarget && <StageChangeDialog opp={stageTarget.opp} target={stageTarget.target} onClose={() => setStageTarget(null)} onDone={() => (setStageTarget(null), reload())} />}
       <Modal title="Kontakt bearbeiten" open={dialog === 'edit'} onClose={close} wide>
         <ContactForm initial={c} onCancel={close} onSaved={saved} />
       </Modal>

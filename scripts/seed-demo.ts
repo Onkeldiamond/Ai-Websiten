@@ -22,7 +22,7 @@ import { hashPassword } from '../server/auth.js';
 import { loadEnv } from '../server/config.js';
 import { getMeta, openDatabase, setMeta, type DB } from '../server/db/connection.js';
 import { normalizeEmail, normalizePhone } from '../server/lib/normalize.js';
-import { addDays, berlinDate } from '../server/lib/time.js';
+import { addDays, berlinDate, dayStartUtc } from '../server/lib/time.js';
 
 export const DEMO_PASSWORD = 'demo-passwort';
 
@@ -42,6 +42,8 @@ export function seedDemo(db: DB, now = new Date()) {
   const pw = hashPassword(DEMO_PASSWORD);
   const ts = iso(T - 120 * D);
   const clamp = (t: number) => Math.min(t, T - 10 * 60000);
+  /** Zeitpunkt auf eine Berliner Uhrzeit am selben Tag setzen (z. B. 18 = 18:00 Uhr). */
+  const atHour = (t: number, h: number) => Date.parse(dayStartUtc(berlinDate(new Date(t)))) + h * H;
 
   // ------------------------------------------------------------ Teams & Personen
   const team = (name: string) => Number(db.prepare('INSERT INTO teams (name, created_at) VALUES (?,?)').run(name, ts).lastInsertRowid);
@@ -192,15 +194,18 @@ export function seedDemo(db: DB, now = new Date()) {
       let starts = booked + int(1, 5) * D + int(0, 6) * H;
       let status: string;
       if (special === 'noresult') {
-        starts = T - 2 * D;
+        starts = atHour(T - 2 * D, 18);
         status = 'bestaetigt';
       } else if (finalKey === 'termin') {
-        starts = T + int(1, 7) * D + int(0, 8) * H;
+        starts = atHour(T + int(1, 7) * D, int(17, 20));
         status = pick(['geplant', 'bestaetigt', 'bestaetigt']);
       } else if (steps.includes('gespraech')) {
-        starts = Math.min(starts, times[steps.indexOf('gespraech')] - H);
+        starts = Math.min(atHour(starts, int(17, 20)), times[steps.indexOf('gespraech')] - H);
         status = 'wahrgenommen';
-      } else status = pick(['nicht_erschienen', 'abgesagt']);
+      } else {
+        starts = atHour(Math.min(starts, T - D), int(17, 20));
+        status = pick(['nicht_erschienen', 'abgesagt']);
+      }
       const confirmed = status === 'wahrgenommen' || status === 'bestaetigt' || (status === 'nicht_erschienen' && rnd() < 0.5) ? iso(booked + 6 * H) : null;
       insAppt.run(cid, oppId, owner, tm, 'Erstgespräch Sparplan', 'erstgespraech', pick(['zoom', 'zoom', 'telefon', 'vor_ort']), iso(starts), 45, status, confirmed,
         iso(Math.min(starts, T)), null, owner, iso(booked), iso(booked));
@@ -260,7 +265,8 @@ export function seedDemo(db: DB, now = new Date()) {
     `INSERT INTO reviews (partner_id, leader_id, kind, scheduled_at, status, agenda, notes, next_steps, created_by, created_at, completed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const review = (partner: number, leader: number, kind: string, daysFromNow: number, status: string, nextSteps: string | null = null, agenda: string | null = null) => {
-    const at = T + daysFromNow * D + (daysFromNow > 0 ? 17 * H : 0);
+    // feste Uhrzeit: 18:00 bzw. 19:00 Uhr (Berlin, Winterzeit)
+    const at = Date.parse(dayStartUtc(addDays(today, daysFromNow))) + (daysFromNow % 2 ? 19 : 18) * H;
     insReview.run(partner, leader, kind, iso(at), status, agenda, status === 'durchgefuehrt' ? 'Gespräch geführt (Beispiel).' : null, nextSteps, leader, iso(at - 7 * D), status === 'durchgefuehrt' ? iso(at) : null);
   };
   // Durchgeführte Entwicklungsgespräche (Beispiel)

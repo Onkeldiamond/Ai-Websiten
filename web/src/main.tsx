@@ -10,7 +10,12 @@ import { AdminPage } from './pages/Admin';
 import { AppointmentsPage } from './pages/Appointments';
 import { ContactDetailPage } from './pages/ContactDetail';
 import { ContactsPage } from './pages/Contacts';
-import { DashboardPage } from './pages/Dashboard';
+import { HomePage } from './pages/Home';
+import { StructurePage } from './pages/Structure';
+import { PersonPage } from './pages/Person';
+import { IntakePage } from './pages/Intake';
+import { OnboardingPage, OnboardingPlanPage } from './pages/Onboarding';
+import { CourseDetailPage, CoursesPage } from './pages/Courses';
 import { DuplicatesPage } from './pages/Duplicates';
 import { ImportPage } from './pages/Import';
 import { LoginPage } from './pages/Login';
@@ -27,7 +32,14 @@ function App() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path="/eingang" element={<IntakePage />} />
+        <Route path="/struktur" element={<StructurePage />} />
+        <Route path="/struktur/:id" element={<PersonPage />} />
+        <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/onboarding/:userId" element={<OnboardingPlanPage />} />
+        <Route path="/kurse" element={<CoursesPage />} />
+        <Route path="/kurse/:id" element={<CourseDetailPage />} />
         <Route path="/kontakte" element={<ContactsPage />} />
         <Route path="/kontakte/:id" element={<ContactDetailPage />} />
         <Route path="/pipeline" element={<PipelinePage />} />

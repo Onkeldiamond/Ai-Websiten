@@ -2,27 +2,41 @@ import { useSearchParams } from 'react-router-dom';
 import { addDaysYmd, todayYmd } from '../format';
 import { useMeta } from '../state';
 
+export type Scope = 'own' | 'team' | 'structure';
 export interface PeriodState {
   from: string;
   to: string;
+  preset: '7' | 'month' | 'custom';
+  person_id: string;
+  scope: Scope | '';
+  /** Altfeld (Kompatibilität mit bestehenden Seiten) */
   team_id: string;
   owner_id: string;
-  preset: '7' | '30' | 'custom';
 }
 
-/** Zeitraum- und Bereichsfilter, im URL gespeichert (teilbar, Zurück-Taste funktioniert). */
-export function usePeriod(): [PeriodState, (p: Partial<PeriodState>) => void] {
+/** Zeitraum- und Personenfilter, im URL gespeichert (teilbar, Zurück-Taste funktioniert). */
+export function usePeriod(defaultScope: Scope | '' = ''): [PeriodState, (p: Partial<PeriodState>) => void] {
   const [sp, setSp] = useSearchParams();
   const today = todayYmd();
-  const preset = (sp.get('preset') as PeriodState['preset']) ?? '30';
+  const preset = (sp.get('preset') as PeriodState['preset']) ?? 'month';
   const to = preset === 'custom' ? (sp.get('to') ?? today) : today;
-  const from = preset === 'custom' ? (sp.get('from') ?? addDaysYmd(today, -29)) : addDaysYmd(today, preset === '7' ? -6 : -29);
-  const state: PeriodState = { from, to, preset, team_id: sp.get('team_id') ?? '', owner_id: sp.get('owner_id') ?? '' };
+  const from = preset === 'custom' ? (sp.get('from') ?? today.slice(0, 8) + '01') : preset === '7' ? addDaysYmd(today, -6) : today.slice(0, 8) + '01';
+  const state: PeriodState = {
+    from,
+    to,
+    preset,
+    person_id: sp.get('person_id') ?? '',
+    scope: (sp.get('scope') as Scope) ?? defaultScope,
+    team_id: sp.get('team_id') ?? '',
+    owner_id: sp.get('owner_id') ?? '',
+  };
   const update = (p: Partial<PeriodState>) => {
     const next = { ...state, ...p };
     const n = new URLSearchParams();
-    if (next.preset !== '30') n.set('preset', next.preset);
+    if (next.preset !== 'month') n.set('preset', next.preset);
     if (next.preset === 'custom') (n.set('from', next.from), n.set('to', next.to));
+    if (next.person_id) n.set('person_id', next.person_id);
+    if (next.scope && next.scope !== defaultScope) n.set('scope', next.scope);
     if (next.team_id) n.set('team_id', next.team_id);
     if (next.owner_id) n.set('owner_id', next.owner_id);
     setSp(n, { replace: true });
@@ -30,26 +44,29 @@ export function usePeriod(): [PeriodState, (p: Partial<PeriodState>) => void] {
   return [state, update];
 }
 
-export const periodQs = (p: PeriodState) => {
+export const periodQs = (p: Partial<PeriodState> & { from: string; to: string }) => {
   const s = new URLSearchParams({ from: p.from, to: p.to });
+  if (p.person_id) s.set('person_id', p.person_id);
+  if (p.scope) s.set('scope', p.scope);
   if (p.team_id) s.set('team_id', p.team_id);
   if (p.owner_id) s.set('owner_id', p.owner_id);
   return s.toString();
 };
 
-export function PeriodFilter({ value, onChange, showOwner = true }: { value: PeriodState; onChange: (p: Partial<PeriodState>) => void; showOwner?: boolean }) {
+export const SCOPE_LABELS: Record<Scope, string> = { own: 'Eigene Leistung', team: 'Direktes Team', structure: 'Gesamte Unterstruktur' };
+
+export function PeriodFilter({ value, onChange, showScope = true }: { value: PeriodState; onChange: (p: Partial<PeriodState>) => void; showScope?: boolean }) {
   const meta = useMeta();
-  const multiTeam = meta.teams.length > 1 || meta.user.role === 'admin';
-  const multiUser = meta.users.length > 1;
-  const users = meta.users.filter((u) => u.active && (!value.team_id || u.team_id === Number(value.team_id)));
+  const leader = meta.user.role !== 'partner';
+  const people = meta.users.filter((u) => u.active && (u.id === meta.user.id || meta.user.role === 'admin' || meta.user.downlineIds.includes(u.id)));
   return (
     <div className="filterbar" role="group" aria-label="Filter">
       <div className="field">
         <span className="small muted" id="period-label" style={{ fontWeight: 560 }}>Zeitraum</span>
         <div className="segmented" role="group" aria-labelledby="period-label">
           <button type="button" aria-pressed={value.preset === '7'} onClick={() => onChange({ preset: '7' })}>Letzte 7 Tage</button>
-          <button type="button" aria-pressed={value.preset === '30'} onClick={() => onChange({ preset: '30' })}>Letzte 30 Tage</button>
-          <button type="button" aria-pressed={value.preset === 'custom'} onClick={() => onChange({ preset: 'custom' })}>Frei wählen</button>
+          <button type="button" aria-pressed={value.preset === 'month'} onClick={() => onChange({ preset: 'month' })}>Laufender Monat</button>
+          <button type="button" aria-pressed={value.preset === 'custom'} onClick={() => onChange({ preset: 'custom' })}>Benutzerdefiniert</button>
         </div>
       </div>
       {value.preset === 'custom' && (
@@ -64,27 +81,26 @@ export function PeriodFilter({ value, onChange, showOwner = true }: { value: Per
           </div>
         </>
       )}
-      {multiTeam && meta.teams.length > 0 && (
-        <div className="field">
-          <label htmlFor="pf-team">Team</label>
-          <select id="pf-team" className="select" value={value.team_id} onChange={(e) => onChange({ team_id: e.target.value, owner_id: '' })}>
-            <option value="">Alle sichtbaren</option>
-            {meta.teams.map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
-        </div>
-      )}
-      {showOwner && multiUser && (
-        <div className="field">
-          <label htmlFor="pf-owner">Zuständige Person</label>
-          <select id="pf-owner" className="select" value={value.owner_id} onChange={(e) => onChange({ owner_id: e.target.value })}>
-            <option value="">Alle</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
-        </div>
+      {showScope && leader && (
+        <>
+          {people.length > 1 && (
+            <div className="field">
+              <label htmlFor="pf-person">Person</label>
+              <select id="pf-person" className="select" value={value.person_id} onChange={(e) => onChange({ person_id: e.target.value })}>
+                <option value="">{meta.user.name} (ich)</option>
+                {people.filter((u) => u.id !== meta.user.id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="field">
+            <span className="small muted" id="scope-label" style={{ fontWeight: 560 }}>Bereich</span>
+            <div className="segmented" role="group" aria-labelledby="scope-label">
+              {(Object.keys(SCOPE_LABELS) as Scope[]).map((s) => (
+                <button key={s} type="button" aria-pressed={(value.scope || 'structure') === s} onClick={() => onChange({ scope: s })}>{SCOPE_LABELS[s]}</button>
+              ))}
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
