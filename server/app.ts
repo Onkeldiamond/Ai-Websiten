@@ -1,0 +1,106 @@
+import cookieParser from 'cookie-parser';
+import express from 'express';
+import helmet from 'helmet';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  SESSION_COOKIE,
+  authMiddleware,
+  createSession,
+  csrfGuard,
+  destroySession,
+  loginFailed,
+  loginSucceeded,
+  loginThrottle,
+  requireAuth,
+  verifyPassword,
+} from './auth.js';
+import type { AppContext } from './context.js';
+import { HttpError, errorHandler, h, parse } from './lib/http.js';
+import { normalizeEmail } from './lib/normalize.js';
+import { activitiesRouter, appointmentsRouter, tasksRouter } from './routes/activities.js';
+import { adminRouter, metaRouter } from './routes/admin.js';
+import { contactsRouter, duplicatesRouter } from './routes/contacts.js';
+import { importRouter } from './routes/import.js';
+import { metricsRouter } from './routes/metrics.js';
+import { opportunitiesRouter } from './routes/opportunities.js';
+import { loginSchema } from './validation.js';
+
+export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
+  const { db } = ctx;
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
+  app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:'] } } }));
+  app.use(express.json({ limit: '6mb' }));
+  app.use(cookieParser());
+  app.use(authMiddleware(db));
+
+  const api = express.Router();
+  api.use(csrfGuard);
+
+  api.post(
+    '/auth/login',
+    h((req, res) => {
+      const b = parse(loginSchema, req.body);
+      const email = normalizeEmail(b.email)!;
+      const key = `${req.ip}|${email}`;
+      loginThrottle(key);
+      const u = db.prepare('SELECT id, password_hash, active FROM users WHERE email = ?').get(email) as
+        | { id: number; password_hash: string; active: number }
+        | undefined;
+      if (!u || !u.active || !verifyPassword(b.password, u.password_hash)) {
+        loginFailed(key);
+        throw new HttpError(401, 'E-Mail oder Passwort ist nicht korrekt.');
+      }
+      loginSucceeded(key);
+      const s = createSession(db, u.id);
+      res.cookie(SESSION_COOKIE, s.token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: ctx.config.cookieSecure,
+        expires: s.expires,
+        path: '/',
+      });
+      res.json({ ok: true });
+    }),
+  );
+  api.post(
+    '/auth/logout',
+    h((req, res) => {
+      const t = req.cookies?.[SESSION_COOKIE];
+      if (t) destroySession(db, t);
+      res.clearCookie(SESSION_COOKIE, { path: '/' });
+      res.json({ ok: true });
+    }),
+  );
+  api.get(
+    '/auth/me',
+    h((req, res) => {
+      if (!req.user) throw new HttpError(401, 'Bitte anmelden.');
+      res.json({ user: req.user });
+    }),
+  );
+
+  api.use(requireAuth);
+  api.use('/meta', metaRouter(ctx));
+  api.use('/contacts', contactsRouter(ctx));
+  api.use('/duplicates', duplicatesRouter(ctx));
+  api.use('/opportunities', opportunitiesRouter(ctx));
+  api.use('/appointments', appointmentsRouter(ctx));
+  api.use('/tasks', tasksRouter(ctx));
+  api.use('/activities', activitiesRouter(ctx));
+  api.use('/metrics', metricsRouter(ctx));
+  api.use('/import', importRouter(ctx));
+  api.use('/admin', adminRouter(ctx));
+  api.use((_req, _res, next) => next(new HttpError(404, 'Unbekannter Endpunkt.')));
+
+  app.use('/api', api);
+
+  if (opts.staticDir && fs.existsSync(opts.staticDir)) {
+    app.use(express.static(opts.staticDir, { index: false, maxAge: '1h' }));
+    app.get('*', (_req, res) => res.sendFile(path.join(opts.staticDir!, 'index.html')));
+  }
+  app.use(errorHandler);
+  return app;
+}
