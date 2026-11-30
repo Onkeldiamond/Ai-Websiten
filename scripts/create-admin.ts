@@ -9,6 +9,7 @@ import { hashPassword } from '../server/auth.js';
 import { loadEnv } from '../server/config.js';
 import { getMeta, openDatabase, setMeta } from '../server/db/connection.js';
 import { normalizeEmail } from '../server/lib/normalize.js';
+import { ensureCourseTemplate } from '../server/templates.js';
 
 loadEnv();
 const file = process.env.DATABASE_PATH && !process.env.DATABASE_PATH.includes('demo') ? process.env.DATABASE_PATH : 'data/crm.sqlite';
@@ -40,5 +41,6 @@ db.prepare(`INSERT INTO users (email, name, role, team_id, password_hash, create
   hashPassword(password),
   new Date().toISOString(),
 );
+ensureCourseTemplate(db);
 console.log(`\nEcht-Datenbank bereit: ${file}`);
 console.log(`Starten mit:  DATABASE_PATH=${file} npm run dev   (oder DATABASE_PATH in .env setzen)\n`);

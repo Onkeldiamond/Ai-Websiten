@@ -1,4 +1,7 @@
-import { ArrowLeft, Check, CheckCircle2, ExternalLink, FileText, PlayCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, ExternalLink, FileText, Pencil, PlayCircle, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { ErrorBox as Err, Modal, TextArea, TextField, useForm } from '../components/ui';
+import { useMeta } from '../state';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { Alert, Badge, Card, Empty, ErrorBox, PageHeader, Spinner, useLoad, useToast } from '../components/ui';
@@ -32,6 +35,10 @@ export function CoursesPage() {
 
 export function CourseDetailPage() {
   const { id } = useParams();
+  const meta = useMeta();
+  const admin = meta.user.role === 'admin';
+  const [edit, setEdit] = useState<null | { lesson?: any; moduleId?: number }>(null);
+  const [newModule, setNewModule] = useState('');
   const [sp, setSp] = useSearchParams();
   const toast = useToast();
   const { data, error, reload } = useLoad(() => api.get(`/courses/${id}`), [id]);
@@ -53,7 +60,10 @@ export function CourseDetailPage() {
           <ul className="lesson-nav">
             {data.modules.map((m: any) => (
               <li key={m.id}>
-                <div className="mod">{m.title}</div>
+                <div className="mod row" style={{ justifyContent: 'space-between' }}>
+                  <span>{m.title}</span>
+                  {admin && <button className="icon-btn" aria-label={`Lektion zu ${m.title} hinzufügen`} title="Lektion hinzufügen" onClick={() => setEdit({ moduleId: m.id })}><Plus size={14} /></button>}
+                </div>
                 <ul className="lesson-nav">
                   {m.lessons.map((l: any) => (
                     <li key={l.id}>
@@ -67,19 +77,45 @@ export function CourseDetailPage() {
               </li>
             ))}
           </ul>
+          {admin && (
+            <form className="row" style={{ padding: '10px 16px', borderTop: '1px solid var(--border)' }} onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newModule.trim()) return;
+              await api.post(`/courses/${id}/modules`, { title: newModule });
+              setNewModule('');
+              reload();
+            }}>
+              <input className="input" style={{ flex: 1 }} placeholder="Neues Modul" aria-label="Neues Modul" value={newModule} onChange={(e) => setNewModule(e.target.value)} />
+              <button className="btn sm" disabled={!newModule.trim()}>Hinzufügen</button>
+            </form>
+          )}
         </nav>
         {current && (
           <div className="stack">
             <section className="card">
               <div className="card-body">
-                {current.video_url ? (
-                  <a className="btn" href={current.video_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Video öffnen</a>
+                {admin && (
+                  <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 10 }}>
+                    <button className="btn sm" onClick={() => setEdit({ lesson: current })}><Pencil size={14} /> Lektion bearbeiten</button>
+                  </div>
+                )}
+                {current.video_url || current.external_url ? (
+                  <div className="video-placeholder">
+                    <div>
+                      <PlayCircle size={40} aria-hidden />
+                      <strong>{current.title}</strong>
+                      <div className="row" style={{ justifyContent: 'center', marginTop: 10 }}>
+                        {current.video_url && <a className="btn gold" href={current.video_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Video öffnen</a>}
+                        {current.external_url && <a className="btn" href={current.external_url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Lektion in Skool öffnen</a>}
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   <div className="video-placeholder" role="img" aria-label="Platzhalter für das Lektionsvideo">
                     <div>
                       <PlayCircle size={40} aria-hidden />
                       <strong>Videobereich – Beispiel</strong>
-                      <span className="small">Hier erscheint später das Lektionsvideo ({current.duration_min} Min.) oder ein Link zur Skool-Lektion. Noch kein Medium hinterlegt.</span>
+                      <span className="small">Hier erscheint das Lektionsvideo{current.duration_min ? ` (${current.duration_min} Min.)` : ''} oder ein Link zur Skool-Lektion. Noch kein Medium hinterlegt.{admin && ' Über „Lektion bearbeiten“ eintragen.'}</span>
                     </div>
                   </div>
                 )}
@@ -101,7 +137,10 @@ export function CourseDetailPage() {
                 {current.materials.length === 0 ? <span className="small muted">Keine Materialien vorgesehen.</span> : (
                   <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
                     {current.materials.map((m: string) => (
-                      <li key={m} className="row" style={{ marginBottom: 6 }}><FileText size={16} color="var(--text-3)" aria-hidden /> {m} <Badge>noch keine Datei</Badge></li>
+                      <li key={m} className="row" style={{ marginBottom: 6 }}>
+                        <FileText size={16} color="var(--text-3)" aria-hidden />
+                        {/^https?:\/\//.test(m) ? <a href={m} target="_blank" rel="noreferrer">{m}</a> : <>{m} <Badge>Bezeichnung</Badge></>}
+                      </li>
                     ))}
                   </ul>
                 )}
@@ -119,6 +158,49 @@ export function CourseDetailPage() {
           </div>
         )}
       </div>
+      <Modal title={edit?.lesson ? 'Lektion bearbeiten' : 'Lektion hinzufügen'} open={!!edit} onClose={() => setEdit(null)} wide>
+        {edit && <LessonForm lesson={edit.lesson} moduleId={edit.moduleId} onDone={() => (setEdit(null), reload())} onCancel={() => setEdit(null)} />}
+      </Modal>
     </>
+  );
+}
+
+function LessonForm({ lesson, moduleId, onDone, onCancel }: { lesson?: any; moduleId?: number; onDone: () => void; onCancel: () => void }) {
+  const toast = useToast();
+  const f = useForm({
+    title: lesson?.title ?? '',
+    summary: lesson?.summary ?? '',
+    duration_min: String(lesson?.duration_min ?? ''),
+    video_url: lesson?.video_url ?? '',
+    external_url: lesson?.external_url ?? '',
+    materials: (lesson?.materials ?? []).join('\n'),
+    practice_task: lesson?.practice_task ?? '',
+  });
+  const v = f.values;
+  const submit = () =>
+    f.run(async () => {
+      const body = { ...v, materials: v.materials.split('\n').map((x: string) => x.trim()).filter(Boolean) };
+      if (lesson) await api.patch(`/courses/lessons/${lesson.id}`, body);
+      else await api.post(`/courses/modules/${moduleId}/lessons`, body);
+      toast('Lektion gespeichert');
+      onDone();
+    }).catch(() => {});
+  return (
+    <form className="form" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+      <Err error={f.error} />
+      <div className="form-grid">
+        <TextField label="Titel" required className="full" value={v.title} onChange={f.set('title')} error={f.errors.title} />
+        <TextField label="Video-Link (optional)" value={v.video_url} onChange={f.set('video_url')} error={f.errors.video_url} placeholder="https://…" help="z. B. YouTube (nicht gelistet), Vimeo oder Loom" />
+        <TextField label="Skool-Lektion (optional)" value={v.external_url} onChange={f.set('external_url')} error={f.errors.external_url} placeholder="https://www.skool.com/…" help="Nur ein Link – es gibt keine automatische Synchronisierung." />
+        <TextField label="Dauer in Minuten" type="number" value={v.duration_min} onChange={f.set('duration_min')} error={f.errors.duration_min} />
+      </div>
+      <TextArea label="Beschreibung" value={v.summary} onChange={f.set('summary')} rows={3} />
+      <TextArea label="Materialien (eine Zeile je Eintrag)" value={v.materials} onChange={f.set('materials')} rows={3} help="Bezeichnung oder Link (https://…), z. B. zu einem Dokument in Google Drive." />
+      <TextArea label="Praxisaufgabe (optional)" value={v.practice_task} onChange={f.set('practice_task')} rows={2} />
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onCancel}>Abbrechen</button>
+        <button className="btn primary" disabled={f.busy || !v.title.trim()}>Speichern</button>
+      </div>
+    </form>
   );
 }

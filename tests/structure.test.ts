@@ -9,6 +9,7 @@ import { seedDemo } from '../scripts/seed-demo.js';
 import { processInbound } from '../server/routes/intake.js';
 import { loadUser } from '../server/auth.js';
 import { login, makeApp, seedStructure, tmpDbFile } from './helpers.js';
+import { berlinDate } from '../server/lib/time.js';
 
 const NOW = new Date('2026-11-27T10:00:00.000Z');
 const H = { 'X-Requested-With': 'StrukturCockpit' };
@@ -124,6 +125,8 @@ describe('Struktur Cockpit – Struktur & Vorführfälle', () => {
 
   it('Fall 1: Eingang simulieren → Zuteilung → Aufgabe → Gespräch → Antrag → Kennzahl ändert sich', async () => {
     const tom = await as(app, 'tom');
+    // Gespräch und Antrag werden mit der echten Uhrzeit erfasst → Zeitraum bis heute
+    const Q = `from=2026-11-01&to=${berlinDate(new Date()) > '2026-11-27' ? berlinDate(new Date()) : '2026-11-27'}`;
     const before = Object.fromEntries(((await tom.get(`/api/metrics/dashboard?${Q}`)).body.metrics as any[]).map((m) => [m.key, m.value]));
     const sim = await tom.post('/api/intake/simulate', { source: 'webseite' });
     expect(sim.status).toBe(201);

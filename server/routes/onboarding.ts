@@ -18,6 +18,8 @@ import { audit } from '../lib/audit.js';
 import { badRequest, forbidden, h, idParam, notFound, parse } from '../lib/http.js';
 import { berlinDate } from '../lib/time.js';
 import { canSeeUser, visibleUserIdsOf } from '../scope.js';
+import { createOnboardingPlan } from '../templates.js';
+import { requireRole } from '../auth.js';
 
 interface Plan {
   id: number;
@@ -121,6 +123,31 @@ export function onboardingRouter(ctx: AppContext) {
         .map((p) => ({ ...planDetail(db, p.user_id, ctx.now())!, role: p.mentor_id === viewer.id ? 'mentor' : p.buddy_id === viewer.id ? 'buddy' : 'leader' }))
         .map(({ items, ...rest }) => ({ ...rest, waiting: items.filter((i: any) => i.kind === 'praxis' && i.completed_at && !i.verified_at && (!i.feedback_at || i.feedback_at < i.completed_at)) }));
       res.json({ rows });
+    }),
+  );
+
+  /** Onboarding nach Standardvorlage starten (Admin oder Führungskraft der Person). */
+  r.post(
+    '/plans',
+    h((req, res) => {
+      const viewer = req.user!;
+      const b = parse(
+        z.object({
+          user_id: z.coerce.number().int().positive(),
+          mentor_id: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().int().positive().nullable().optional()),
+          buddy_id: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().int().positive().nullable().optional()),
+          start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum im Format JJJJ-MM-TT.'),
+          goal: z.preprocess((v) => (v === '' ? null : v), z.string().trim().max(500).nullable().optional()),
+        }),
+        req.body,
+      );
+      if (b.user_id === viewer.id || !canSeeUser(viewer, b.user_id)) throw forbidden('Onboarding starten Führungskräfte für Personen ihres Bereichs.');
+      if (db.prepare('SELECT 1 FROM onboarding_plans WHERE user_id = ?').get(b.user_id)) throw badRequest('Für diese Person gibt es bereits einen Onboarding-Plan.');
+      for (const pid of [b.mentor_id, b.buddy_id])
+        if (pid && !db.prepare('SELECT 1 FROM users WHERE id = ? AND active = 1').get(pid)) throw badRequest('Mentor oder Buddy nicht gefunden.');
+      const id = createOnboardingPlan(db, { user_id: b.user_id, mentor_id: b.mentor_id ?? viewer.id, buddy_id: b.buddy_id ?? null, start_date: b.start_date, goal: b.goal ?? null });
+      audit(db, viewer.id, 'onboarding_plan', id, 'create', { user_id: b.user_id });
+      res.status(201).json({ id });
     }),
   );
 
@@ -258,6 +285,67 @@ export function coursesRouter(ctx: AppContext) {
           lessons: lessons.filter((l) => l.module_id === m.id).map((l) => ({ ...l, materials: l.materials ? JSON.parse(l.materials) : [] })),
         })),
       });
+    }),
+  );
+
+  // ---- Kursinhalte pflegen (nur Administratoren)
+  const lessonSchema = z.object({
+    title: z.string().trim().min(1).max(200),
+    summary: z.preprocess((v) => (v === '' ? null : v), z.string().trim().max(4000).nullable().optional()),
+    duration_min: z.preprocess((v) => (v === '' || v === null ? null : v), z.coerce.number().int().min(1).max(600).nullable().optional()),
+    video_url: z.preprocess((v) => (v === '' ? null : v), z.string().trim().url('Bitte eine vollständige Adresse mit https:// eingeben.').max(500).nullable().optional()),
+    external_url: z.preprocess((v) => (v === '' ? null : v), z.string().trim().url('Bitte eine vollständige Adresse mit https:// eingeben.').max(500).nullable().optional()),
+    materials: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
+    practice_task: z.preprocess((v) => (v === '' ? null : v), z.string().trim().max(1000).nullable().optional()),
+  });
+  r.patch(
+    '/lessons/:id',
+    requireRole('admin'),
+    h((req, res) => {
+      const id = idParam(req);
+      if (!db.prepare('SELECT 1 FROM course_lessons WHERE id = ?').get(id)) throw notFound('Lektion');
+      const b = parse(lessonSchema, req.body);
+      db.prepare('UPDATE course_lessons SET title=?, summary=?, duration_min=?, video_url=?, external_url=?, materials=?, practice_task=? WHERE id=?').run(
+        b.title, b.summary ?? null, b.duration_min ?? null, b.video_url ?? null, b.external_url ?? null, JSON.stringify(b.materials), b.practice_task ?? null, id,
+      );
+      audit(db, req.user!.id, 'lesson', id, 'update');
+      res.json({ ok: true });
+    }),
+  );
+  r.post(
+    '/modules/:id/lessons',
+    requireRole('admin'),
+    h((req, res) => {
+      const mid = idParam(req);
+      if (!db.prepare('SELECT 1 FROM course_modules WHERE id = ?').get(mid)) throw notFound('Modul');
+      const b = parse(lessonSchema, req.body);
+      const max = (db.prepare('SELECT MAX(sort_order) m FROM course_lessons WHERE module_id = ?').get(mid) as { m: number | null }).m ?? 0;
+      const info = db
+        .prepare('INSERT INTO course_lessons (module_id, title, summary, duration_min, video_url, external_url, materials, practice_task, sort_order) VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(mid, b.title, b.summary ?? null, b.duration_min ?? null, b.video_url ?? null, b.external_url ?? null, JSON.stringify(b.materials), b.practice_task ?? null, max + 1);
+      res.status(201).json({ id: Number(info.lastInsertRowid) });
+    }),
+  );
+  r.post(
+    '/:id/modules',
+    requireRole('admin'),
+    h((req, res) => {
+      const cid = idParam(req);
+      if (!db.prepare('SELECT 1 FROM courses WHERE id = ?').get(cid)) throw notFound('Kurs');
+      const b = parse(z.object({ title: z.string().trim().min(1).max(200) }), req.body);
+      const max = (db.prepare('SELECT MAX(sort_order) m FROM course_modules WHERE course_id = ?').get(cid) as { m: number | null }).m ?? 0;
+      const info = db.prepare('INSERT INTO course_modules (course_id, title, sort_order) VALUES (?,?,?)').run(cid, b.title, max + 1);
+      res.status(201).json({ id: Number(info.lastInsertRowid) });
+    }),
+  );
+  r.post(
+    '/',
+    requireRole('admin'),
+    h((req, res) => {
+      const b = parse(z.object({ title: z.string().trim().min(1).max(200), description: z.string().trim().max(1000).optional() }), req.body);
+      const max = (db.prepare('SELECT MAX(sort_order) m FROM courses').get() as { m: number | null }).m ?? 0;
+      const info = db.prepare('INSERT INTO courses (title, description, sort_order) VALUES (?,?,?)').run(b.title, b.description ?? null, max + 1);
+      res.status(201).json({ id: Number(info.lastInsertRowid) });
     }),
   );
 

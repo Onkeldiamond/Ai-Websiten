@@ -64,6 +64,17 @@ function LeaderHome() {
           </>
         }
       />
+      {isTom && tree.data && nodes.length <= 1 && (
+        <div style={{ marginBottom: 16 }}><Card title="Erste Schritte" hint="Diese Karte verschwindet, sobald Ihre Struktur angelegt ist.">
+          <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 2 }}>
+            <li><Link to="/verwaltung">Struktur importieren</Link> (Vorlage „struktur-import.csv“) oder einzelne Zugänge anlegen.</li>
+            <li>Die persönlichen Einladungslinks an Ihre Teamleiter und Partner weitergeben.</li>
+            <li>Unter <Link to="/kurse">Kurse</Link> Videos und Skool-Links in die Lektionen eintragen.</li>
+            <li>Bestehende Interessenten über den <Link to="/import">CSV-Import</Link> übernehmen.</li>
+            <li>Für neue Partner auf der Personenseite „Onboarding starten“.</li>
+          </ol>
+        </Card></div>
+      )}
       <PeriodFilter value={p} onChange={setP} />
       <ErrorBox error={dash.error || me.error} />
 

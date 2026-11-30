@@ -8,6 +8,15 @@ mit echter Datenbank, Anmeldung und serverseitig geprüften Rechten.
 > technische Sicherheit, Datenschutz, Hosting und betriebliche Zuständigkeiten gesondert geprüft werden.
 
 **Vorführung:** [`docs/VORFUEHRUNG.md`](docs/VORFUEHRUNG.md) – fünfminütige Anleitung für das Gespräch mit Tom.
+**Echtbetrieb:** [`docs/GO-LIVE.md`](docs/GO-LIVE.md) – was wir brauchen, Einrichtung auf Render (Frankfurt), erste Schritte für Tom.
+
+### Version 3 – bereit für den Echtbetrieb
+- **Einladungslinks** statt Passwörter: Zugänge ohne Passwort anlegen, persönlichen Link weitergeben, Person legt Passwort selbst fest (14 Tage gültig, einmal nutzbar). „Passwort-Link“ zum Zurücksetzen, „Mein Konto“ zum Ändern.
+- **Strukturimport** per CSV mit Vorschau, Fehlerprüfung (unbekannte Führungsperson, Partner als Führungsperson, Kreise) und Einladungslinks für alle (`vorlagen/struktur-import.csv`).
+- **Onboarding starten** nach Standardvorlage (fünf Cs, 17 Schritte, Mentor und Buddy) direkt auf der Personenseite.
+- **Kurse pflegen:** Lektionen bearbeiten und ergänzen, Video- und Skool-Links eintragen (nur Links, keine Synchronisierung).
+- **Hosting:** `Dockerfile`, `render.yaml` (Echtbetrieb + öffentliche Demo, Frankfurt), Health-Check, Ersteinrichtung des Admin-Zugangs per Einladungslink im Server-Log, tägliche Datenbanksicherung (14 Tage).
+- „Erste Schritte“ auf der Startseite eines leeren Systems.
 
 ---
 
@@ -23,7 +32,7 @@ npm run build && npm start   # http://localhost:3001
 ```
 
 ```bash
-npm test                # 38 Tests (Abläufe, Rechte, Struktur, Kennzahlen, Vorführfälle)
+npm test                # 43 Tests (Abläufe, Rechte, Struktur, Kennzahlen, Vorführfälle, Echtbetrieb)
 npm run typecheck
 ```
 

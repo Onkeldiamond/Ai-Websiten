@@ -1,15 +1,16 @@
-import { Pencil, Plus } from 'lucide-react';
+import { Copy, Link2, Pencil, Plus, Upload } from 'lucide-react';
+import { InviteLinkBox } from './Account';
 import { useState } from 'react';
 import { CAREER_LEVELS, ROLES } from '../../../shared/enums';
 import { api } from '../api';
-import { Badge, Card, ErrorBox, Modal, PageHeader, SelectField, Spinner, TextField, optionsFrom, useForm, useLoad, useToast } from '../components/ui';
+import { Alert, Badge, Card, ErrorBox, Modal, PageHeader, SelectField, Spinner, TextField, optionsFrom, useForm, useLoad, useToast } from '../components/ui';
 import { fmtDateTime } from '../format';
 import { useMetaCtx } from '../state';
 
 const ENTITY: Record<string, string> = { contact: 'Kontakt', opportunity: 'Verkaufschance', appointment: 'Termin', task: 'Aufgabe', user: 'Zugang', team: 'Team', stage: 'Phase' };
 const ACTION: Record<string, string> = { create: 'angelegt', update: 'geändert', archive: 'archiviert', unarchive: 'wiederhergestellt', status: 'Status geändert', complete: 'erledigt', reopen: 'wieder geöffnet', export: 'CSV-Export', import: 'CSV-Import' };
 
-function UserForm({ initial, teams, users, onDone }: { initial?: any; teams: any[]; users: any[]; onDone: () => void }) {
+function UserForm({ initial, teams, users, onDone }: { initial?: any; teams: any[]; users: any[]; onDone: (invite?: { name: string; link: string; expires: string | null }) => void }) {
   const toast = useToast();
   const isEdit = !!initial?.id;
   const f = useForm({
@@ -27,10 +28,14 @@ function UserForm({ initial, teams, users, onDone }: { initial?: any; teams: any
     f.run(async () => {
       const body: any = { name: v.name, role: v.role, team_id: v.team_id ? Number(v.team_id) : null, manager_id: v.manager_id ? Number(v.manager_id) : null, career_level: v.career_level };
       if (v.password) body.password = v.password;
-      if (isEdit) await api.patch(`/admin/users/${initial.id}`, { ...body, active: v.active });
-      else await api.post('/admin/users', { ...body, email: v.email, password: v.password });
-      toast(isEdit ? 'Zugang gespeichert' : 'Zugang angelegt');
-      onDone();
+      if (isEdit) {
+        await api.patch(`/admin/users/${initial.id}`, { ...body, active: v.active });
+        toast('Zugang gespeichert');
+        return onDone();
+      }
+      const r = await api.post('/admin/users', { ...body, email: v.email, password: v.password });
+      toast('Zugang angelegt');
+      onDone(r.link ? { name: v.name, link: r.link, expires: r.expires_at } : undefined);
     }).catch(() => {});
   return (
     <form className="form" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
@@ -38,11 +43,15 @@ function UserForm({ initial, teams, users, onDone }: { initial?: any; teams: any
       <div className="form-grid">
         <TextField label="Name" required value={v.name} onChange={f.set('name')} error={f.errors.name} />
         <TextField label="E-Mail (Login)" required type="email" value={v.email} onChange={f.set('email')} error={f.errors.email} help={isEdit ? 'Nicht änderbar.' : undefined} />
-        <SelectField label="Rolle" value={v.role} onChange={f.set('role')} options={optionsFrom(ROLES)} help="Teamleiter sehen die Teams, die ihnen als Leitung zugeordnet sind." />
+        <SelectField label="Rolle" value={v.role} onChange={f.set('role')} options={optionsFrom(ROLES)} help="Teamleiter sehen ihre gesamte Unterstruktur (über die Führungsperson)." />
         <SelectField label="Team (Mitgliedschaft)" value={v.team_id} onChange={f.set('team_id')} options={teams.map((t) => ({ value: t.id, label: t.name }))} placeholder="Kein Team" />
         <SelectField label="Zuständige Führungsperson" value={v.manager_id} onChange={f.set('manager_id')} error={f.errors.manager_id} placeholder="Keine (oberste Ebene)" options={users.filter((u) => u.active && u.role !== 'partner' && u.id !== initial?.id).map((u) => ({ value: u.id, label: u.name }))} help="Bestimmt Struktur und Sichtbarkeit für Führungskräfte. Wechsel werden protokolliert." />
         <SelectField label="Karrierestufe" value={v.career_level} onChange={f.set('career_level')} placeholder="Offen" options={optionsFrom(CAREER_LEVELS)} help="Rein beschreibend – ohne Einfluss auf Team oder Rechte." />
-        <TextField label={isEdit ? 'Neues Passwort (optional)' : 'Startpasswort'} required={!isEdit} type="password" value={v.password} onChange={f.set('password')} error={f.errors.password} help="Mindestens 10 Zeichen. Persönlich übergeben, nicht per Chat." />
+        {isEdit ? (
+          <TextField label="Neues Passwort (optional)" type="password" value={v.password} onChange={f.set('password')} error={f.errors.password} help="Besser: in der Liste „Link erstellen“ – dann legt die Person ihr Passwort selbst fest." />
+        ) : (
+          <TextField label="Startpasswort (optional)" type="password" value={v.password} onChange={f.set('password')} error={f.errors.password} help="Empfohlen: leer lassen. Sie erhalten einen Einladungslink, über den die Person ihr Passwort selbst festlegt." />
+        )}
         {isEdit && (
           <label className="row" style={{ alignSelf: 'end', gap: 8 }}>
             <input type="checkbox" checked={v.active} onChange={(e) => f.set('active')(e.target.checked)} /> Zugang aktiv
@@ -69,7 +78,7 @@ function TeamForm({ initial, leaders, onDone }: { initial?: any; leaders: any[];
     <form className="form" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
       <ErrorBox error={f.error} />
       <TextField label="Teamname" required value={f.values.name} onChange={f.set('name')} error={f.errors.name} />
-      <SelectField label="Teamleitung" value={f.values.leader_id} onChange={f.set('leader_id')} options={leaders.map((u) => ({ value: u.id, label: u.name }))} placeholder="Keine" help="Die Teamleitung sieht alle Datensätze dieses Teams." />
+      <SelectField label="Teamleitung" value={f.values.leader_id} onChange={f.set('leader_id')} options={leaders.map((u) => ({ value: u.id, label: u.name }))} placeholder="Keine" help="Teams dienen der Beschriftung und Filterung. Die Sichtbarkeit ergibt sich aus der zuständigen Führungsperson." />
       <div className="form-actions"><button className="btn primary" disabled={f.busy}>Speichern</button></div>
     </form>
   );
@@ -84,7 +93,17 @@ export function AdminPage() {
   const stages = useLoad(() => api.get('/meta'), []);
   const [dlg, setDlg] = useState<null | { kind: 'user' | 'team'; item?: any }>(null);
   const [stageName, setStageName] = useState('');
-  const done = () => (setDlg(null), users.reload(), teams.reload(), reloadMeta());
+  const [invite, setInvite] = useState<null | { name: string; link: string; expires: string | null }>(null);
+  const done = (inv?: { name: string; link: string; expires: string | null }) => (setDlg(null), users.reload(), teams.reload(), reloadMeta(), inv && setInvite(inv));
+  const makeLink = async (u: any) => {
+    try {
+      const r = await api.post(`/admin/users/${u.id}/invite`);
+      setInvite({ name: u.name, link: r.link, expires: r.expires_at });
+      users.reload();
+    } catch (e: any) {
+      toast(e.message);
+    }
+  };
 
   const saveStage = async (s: any, patch: any) => {
     try {
@@ -106,8 +125,9 @@ export function AdminPage() {
 
   return (
     <>
-      <PageHeader title="Verwaltung" subtitle="Zugänge, Teams, Pipeline-Phasen und Änderungsprotokoll." />
+      <PageHeader title="Verwaltung" subtitle="Zugänge, Struktur, Teams, Pipeline-Phasen und Änderungsprotokoll." />
       <div className="stack">
+        <StructureImport onDone={() => (users.reload(), teams.reload(), reloadMeta())} />
         <Card title="Zugänge" actions={<button className="btn sm primary" onClick={() => setDlg({ kind: 'user' })}><Plus size={15} /> Zugang anlegen</button>} flush>
           {!users.data ? <Spinner /> : (
             <div className="table-wrap">
@@ -122,8 +142,14 @@ export function AdminPage() {
                       <td>{u.career_level ? CAREER_LEVELS[u.career_level as keyof typeof CAREER_LEVELS] : '–'}</td>
                       <td>{u.manager_name ?? '–'}</td>
                       <td>{u.team_name ?? '–'}</td>
-                      <td>{u.active ? <Badge tone="ok">Aktiv</Badge> : <Badge>Deaktiviert</Badge>}</td>
-                      <td className="r"><button className="icon-btn" aria-label={`${u.name} bearbeiten`} onClick={() => setDlg({ kind: 'user', item: u })}><Pencil size={15} /></button></td>
+                      <td>
+                        {!u.active ? <Badge>Deaktiviert</Badge> : u.invite_pending ? <Badge tone="warn">Einladung offen</Badge> : <Badge tone="ok">Aktiv</Badge>}
+                        {u.last_login && <div className="cell-sub">zuletzt {fmtDateTime(u.last_login)}</div>}
+                      </td>
+                      <td className="r nowrap">
+                        {!!u.active && <button className="btn sm ghost" onClick={() => makeLink(u)} title={u.invite_pending ? 'Neuen Einladungslink erstellen' : 'Link zum Zurücksetzen des Passworts'}><Link2 size={14} /> {u.invite_pending ? 'Einladungslink' : 'Passwort-Link'}</button>}
+                        <button className="icon-btn" aria-label={`${u.name} bearbeiten`} onClick={() => setDlg({ kind: 'user', item: u })}><Pencil size={15} /></button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -198,6 +224,9 @@ export function AdminPage() {
         </Card>
       </div>
 
+      <Modal title="Persönlicher Link" open={!!invite} onClose={() => setInvite(null)}>
+        {invite && <InviteLinkBox name={invite.name} link={invite.link} expires={invite.expires} />}
+      </Modal>
       <Modal title={dlg?.item ? 'Zugang bearbeiten' : 'Zugang anlegen'} open={dlg?.kind === 'user'} onClose={() => setDlg(null)} wide>
         {dlg?.kind === 'user' && teams.data && users.data && <UserForm initial={dlg.item} teams={teams.data.rows} users={users.data.rows} onDone={done} />}
       </Modal>
@@ -205,5 +234,111 @@ export function AdminPage() {
         {dlg?.kind === 'team' && users.data && <TeamForm initial={dlg.item} leaders={users.data.rows.filter((u: any) => u.active && u.role !== 'partner')} onDone={done} />}
       </Modal>
     </>
+  );
+}
+
+/** Struktur per CSV anlegen: Vorschau mit Fehlerprüfung → Übernahme → persönliche Einladungslinks. */
+function StructureImport({ onDone }: { onDone: () => void }) {
+  const toast = useToast();
+  const [csv, setCsv] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [preview, setPreview] = useState<any>(null);
+  const [created, setCreated] = useState<any[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (commit: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.post('/admin/users/import', { csv, commit });
+      if (commit) {
+        setCreated(r.created);
+        setPreview(null);
+        toast(`${r.created.length} Zugänge angelegt`);
+        onDone();
+      } else setPreview(r);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copyAll = async () => {
+    const text = (created ?? []).map((c) => `${c.name}: ${c.link}`).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Alle Links kopiert');
+    } catch {
+      toast('Kopieren nicht möglich – bitte einzeln kopieren');
+    }
+  };
+  const STATUS: Record<string, any> = { neu: <Badge tone="ok">Wird angelegt</Badge>, vorhanden: <Badge>Bereits vorhanden</Badge>, fehler: <Badge tone="danger">Fehler</Badge> };
+  return (
+    <Card title="Struktur importieren" hint="CSV mit den Spalten Name; E-Mail; Rolle; Führungsperson (E-Mail); Karrierestufe; Team – Vorlage: vorlagen/struktur-import.csv">
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <div className="field">
+          <label htmlFor="struct-file">CSV-Datei</label>
+          <input id="struct-file" type="file" accept=".csv,text/csv" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            setFileName(f.name);
+            setPreview(null);
+            setCreated(null);
+            setCsv(await f.text());
+          }} />
+        </div>
+        <button className="btn" disabled={!csv || busy} onClick={() => run(false)}><Upload size={15} /> Vorschau prüfen</button>
+        {fileName && <span className="small muted">{fileName}</span>}
+      </div>
+      {error && <div style={{ marginTop: 10 }}><ErrorBox error={error} /></div>}
+      {preview && (
+        <div style={{ marginTop: 14 }}>
+          <div className="row" style={{ marginBottom: 8 }}>
+            <span className="small">{preview.summary.total} Zeilen: <strong>{preview.summary.neu} neu</strong>, {preview.summary.vorhanden} vorhanden, {preview.summary.fehler} mit Fehlern</span>
+            <div className="spacer" />
+            <button className="btn gold" disabled={busy || preview.summary.fehler > 0 || preview.summary.neu === 0} onClick={() => run(true)}>{preview.summary.neu} Zugänge anlegen</button>
+          </div>
+          {preview.summary.fehler > 0 && <Alert tone="warn">Bitte die markierten Zeilen in der Datei korrigieren und erneut prüfen. Es wird erst übernommen, wenn alle Zeilen fehlerfrei sind.</Alert>}
+          <div className="table-wrap" style={{ maxHeight: 380, marginTop: 8 }}>
+            <table className="table">
+              <thead><tr><th>Zeile</th><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Führungsperson</th><th>Team</th><th>Ergebnis</th></tr></thead>
+              <tbody>
+                {preview.rows.map((r: any) => (
+                  <tr key={r.line}>
+                    <td className="num">{r.line}</td>
+                    <td>{r.name}</td>
+                    <td>{r.email}</td>
+                    <td>{ROLES[r.role as keyof typeof ROLES] ?? '–'}</td>
+                    <td>{r.managerEmail ?? '–'}</td>
+                    <td>{r.team ?? '–'}</td>
+                    <td>{STATUS[r.status]}{r.errors.length > 0 && <div className="cell-sub" style={{ color: 'var(--danger)' }}>{r.errors.join(' · ')}</div>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {created && created.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <Alert tone="info">Jede Person erhält einen persönlichen Link (14 Tage gültig) und legt darüber ihr Passwort selbst fest. Das System verschickt nichts – bitte die Links persönlich weitergeben.</Alert>
+          <div className="row" style={{ margin: '10px 0' }}><button className="btn sm" onClick={copyAll}><Copy size={14} /> Alle Links kopieren</button></div>
+          <div className="table-wrap" style={{ maxHeight: 320 }}>
+            <table className="table">
+              <thead><tr><th>Name</th><th>E-Mail</th><th>Einladungslink</th></tr></thead>
+              <tbody>
+                {created.map((c) => (
+                  <tr key={c.email}>
+                    <td className="cell-title">{c.name}</td>
+                    <td>{c.email}</td>
+                    <td><input className="input" readOnly value={c.link} onFocus={(e) => e.target.select()} aria-label={`Link für ${c.name}`} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }

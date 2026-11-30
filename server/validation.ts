@@ -133,7 +133,8 @@ export const userCreate = z.object({
   team_id: optId,
   manager_id: optId,
   career_level: z.preprocess((v) => (v === '' ? null : v), z.enum(keys(CAREER_LEVELS)).nullable().optional()),
-  password: z.string().min(10, 'Mindestens 10 Zeichen.').max(200),
+  /** leer = Einladungslink, die Person setzt ihr Passwort selbst */
+  password: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(10, 'Mindestens 10 Zeichen.').max(200).optional()),
 });
 export const userUpdate = z.object({
   name: trimmed(120).min(1).optional(),

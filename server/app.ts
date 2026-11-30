@@ -26,6 +26,7 @@ import { importRouter } from './routes/import.js';
 import { metricsRouter } from './routes/metrics.js';
 import { opportunitiesRouter } from './routes/opportunities.js';
 import { demoRouter, intakeRouter } from './routes/intake.js';
+import { accountRouter, adminAccountsRouter, inviteRouter } from './routes/accounts.js';
 import { coursesRouter, onboardingRouter } from './routes/onboarding.js';
 import { reviewsRouter, structureRouter } from './routes/structure.js';
 import { loginSchema } from './validation.js';
@@ -34,7 +35,9 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
   const { db } = ctx;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');
+  // Hinter einem Hosting-Proxy (z. B. Render) TRUST_PROXY=1 setzen, damit Secure-Cookies und IP-Bremse korrekt arbeiten
+  const tp = process.env.TRUST_PROXY;
+  app.set('trust proxy', tp ? (Number.isNaN(Number(tp)) ? tp : Number(tp)) : 'loopback');
   app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:'] } } }));
   app.use(express.json({ limit: '6mb' }));
   app.use(cookieParser());
@@ -98,6 +101,8 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
     }),
   );
 
+  api.get('/health', (_req, res) => res.json({ ok: true, mode: getMeta(db, 'mode') ?? 'unbekannt' }));
+  api.use('/invite', inviteRouter(ctx)); // öffentlich: Passwort über Einladungslink setzen
   api.use('/demo', demoRouter(ctx)); // Demo-Ansichtswechsel (nur Demo-Datenbank)
   api.use(requireAuth);
   api.use('/meta', metaRouter(ctx));
@@ -109,6 +114,8 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
   api.use('/activities', activitiesRouter(ctx));
   api.use('/metrics', metricsRouter(ctx));
   api.use('/import', importRouter(ctx));
+  api.use('/account', accountRouter(ctx));
+  api.use('/admin', adminAccountsRouter(ctx));
   api.use('/admin', adminRouter(ctx));
   api.use('/structure', structureRouter(ctx));
   api.use('/reviews', reviewsRouter(ctx));

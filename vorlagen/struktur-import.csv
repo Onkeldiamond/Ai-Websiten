@@ -1,0 +1,6 @@
+﻿Name;E-Mail;Rolle;Führungsperson (E-Mail);Karrierestufe;Team
+Tom Beispiel;tom@example.com;Administrator;;Direktor;Direktion
+Teamleitung Eins;teamleitung1@example.com;Teamleiter;tom@example.com;Teamleiter-Stufe;Team Eins
+Partner Eins A;partner1a@example.com;Vertriebspartner;teamleitung1@example.com;Vertriebspartner;Team Eins
+Unterteamleitung Eins B;unterteam1b@example.com;Teamleiter;teamleitung1@example.com;Senior-Partner;Team Eins
+Partner Eins B1;partner1b1@example.com;Vertriebspartner;unterteam1b@example.com;Einsteiger;Team Eins-B

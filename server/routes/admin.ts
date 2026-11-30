@@ -1,6 +1,7 @@
 /** Verwaltung: Benutzer, Teams, Pipeline-Phasen (nur Administratoren) und Metadaten. */
 import { Router } from 'express';
 import { downlineOf, requireRole } from '../auth.js';
+import { NO_PASSWORD, baseUrl, createInvite } from './accounts.js';
 import { hashPassword } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { getMeta } from '../db/connection.js';
@@ -66,6 +67,8 @@ export function adminRouter(ctx: AppContext) {
         rows: db
           .prepare(
             `SELECT u.id, u.name, u.email, u.role, u.team_id, u.manager_id, u.career_level, u.active, u.created_at, t.name AS team_name,
+               (u.password_hash = '${NO_PASSWORD}') AS invite_pending,
+               (SELECT MAX(created_at) FROM sessions s WHERE s.user_id = u.id) AS last_login,
                (SELECT name FROM users m WHERE m.id = u.manager_id) AS manager_name,
                (SELECT group_concat(name, ', ') FROM teams WHERE leader_id = u.id) AS leads
              FROM users u LEFT JOIN teams t ON t.id = u.team_id ORDER BY u.active DESC, u.name`,
@@ -85,9 +88,11 @@ export function adminRouter(ctx: AppContext) {
       checkManager(null, b.manager_id ?? null);
       const info = db
         .prepare('INSERT INTO users (email, name, role, team_id, manager_id, career_level, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
-        .run(email, b.name, b.role, b.team_id ?? null, b.manager_id ?? null, b.career_level ?? null, hashPassword(b.password), new Date().toISOString());
-      audit(db, req.user!.id, 'user', Number(info.lastInsertRowid), 'create', { role: b.role });
-      res.status(201).json({ id: Number(info.lastInsertRowid) });
+        .run(email, b.name, b.role, b.team_id ?? null, b.manager_id ?? null, b.career_level ?? null, b.password ? hashPassword(b.password) : NO_PASSWORD, new Date().toISOString());
+      const id = Number(info.lastInsertRowid);
+      audit(db, req.user!.id, 'user', id, 'create', { role: b.role });
+      const invite = b.password ? null : createInvite(db, id, req.user!.id);
+      res.status(201).json({ id, link: invite ? `${baseUrl(req)}/einladung/${invite.token}` : null, expires_at: invite?.expires_at ?? null });
     }),
   );
   r.patch(

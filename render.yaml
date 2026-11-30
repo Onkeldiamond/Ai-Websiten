@@ -1,0 +1,51 @@
+# Render Blueprint – zwei Dienste in Frankfurt:
+#  1. struktur-cockpit       : Echtbetrieb mit dauerhafter Datenbank und täglicher Sicherung
+#  2. struktur-cockpit-demo  : öffentliche Demo mit fiktiven Daten, setzt sich bei jedem Start zurück
+# Anleitung: docs/GO-LIVE.md
+services:
+  - type: web
+    name: struktur-cockpit
+    runtime: docker
+    region: frankfurt
+    plan: starter            # dauerhaftes Laufwerk benötigt einen kostenpflichtigen Plan
+    healthCheckPath: /api/health
+    disk:
+      name: crm-daten
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_NAME
+        value: Struktur Cockpit
+      - key: APP_TAGLINE
+        value: Vertrieb & Struktur
+      - key: DATABASE_PATH
+        value: /var/data/crm.sqlite
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: BOOTSTRAP_ADMIN_EMAIL   # Toms E-Mail – beim ersten Start wird sein Zugang angelegt
+        sync: false
+      - key: BOOTSTRAP_ADMIN_NAME    # z. B. „Tom Weigl“
+        sync: false
+      - key: PUBLIC_URL              # z. B. https://struktur-cockpit.onrender.com oder eigene Domain
+        sync: false
+
+  - type: web
+    name: struktur-cockpit-demo
+    runtime: docker
+    region: frankfurt
+    plan: free               # schläft bei Nichtnutzung; Daten werden bei jedem Start neu erzeugt
+    healthCheckPath: /api/health
+    dockerCommand: sh -c "DEMO_DATABASE_PATH=/tmp/demo.sqlite npm run demo:reset && DATABASE_PATH=/tmp/demo.sqlite npm start"
+    envVars:
+      - key: APP_NAME
+        value: Struktur Cockpit (Demo)
+      - key: APP_TAGLINE
+        value: Beispieldaten
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: BACKUPS
+        value: "off"

@@ -19,6 +19,7 @@ import { CourseDetailPage, CoursesPage } from './pages/Courses';
 import { DuplicatesPage } from './pages/Duplicates';
 import { ImportPage } from './pages/Import';
 import { LoginPage } from './pages/Login';
+import { AccountPage, InvitePage } from './pages/Account';
 import { MetricRecordsPage } from './pages/MetricRecords';
 import { PipelinePage } from './pages/Pipeline';
 import { ReportsPage } from './pages/Reports';
@@ -27,6 +28,8 @@ import { MetaProvider, useMetaCtx } from './state';
 
 function App() {
   const { status, meta } = useMetaCtx();
+  const invite = window.location.pathname.match(/^\/einladung\/([\w-]+)$/);
+  if (invite) return <InvitePage token={invite[1]} />;
   if (status === 'loading') return <Spinner />;
   if (status === 'anon') return <LoginPage />;
   return (
@@ -40,6 +43,7 @@ function App() {
         <Route path="/onboarding/:userId" element={<OnboardingPlanPage />} />
         <Route path="/kurse" element={<CoursesPage />} />
         <Route path="/kurse/:id" element={<CourseDetailPage />} />
+        <Route path="/konto" element={<AccountPage />} />
         <Route path="/kontakte" element={<ContactsPage />} />
         <Route path="/kontakte/:id" element={<ContactDetailPage />} />
         <Route path="/pipeline" element={<PipelinePage />} />

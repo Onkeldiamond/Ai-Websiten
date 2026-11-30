@@ -15,7 +15,7 @@ export function PersonPage() {
   const [p, setP] = usePeriod();
   const q = periodQs({ from: p.from, to: p.to });
   const { data, error, reload } = useLoad(() => api.get(`/structure/people/${id}?${q}`), [id, q]);
-  const [dlg, setDlg] = useState<null | 'task' | 'review' | { review: any }>(null);
+  const [dlg, setDlg] = useState<null | 'task' | 'review' | 'onboarding' | { review: any }>(null);
   const today = todayYmd();
 
   if (error) return <><Link to="/struktur" className="small"><ArrowLeft size={13} /> Struktur</Link><ErrorBox error={error} /></>;
@@ -110,7 +110,11 @@ export function PersonPage() {
             ))}
           </Card>
           <Card title="Onboarding" actions={data.onboarding && <Link to={`/onboarding/${u.id}`} className="btn sm"><GraduationCap size={14} /> Lernplan</Link>}>
-            {!data.onboarding ? <Empty title="Kein aktiver Onboarding-Plan" /> : (
+            {!data.onboarding ? (
+              <Empty title="Kein aktiver Onboarding-Plan">
+                {data.can_manage && <div style={{ marginTop: 10 }}><button className="btn primary sm" onClick={() => setDlg('onboarding')}><GraduationCap size={14} /> Onboarding starten</button></div>}
+              </Empty>
+            ) : (
               <>
                 <dl className="dl">
                   <dt>Start</dt><dd>{fmtDate(data.onboarding.start_date)}</dd>
@@ -130,6 +134,9 @@ export function PersonPage() {
       </Modal>
       <Modal title={`Review vereinbaren: ${u.name}`} open={dlg === 'review'} onClose={close}>
         {dlg === 'review' && <ReviewForm person={u} hasPlan={!!data.onboarding} onDone={done} onCancel={close} />}
+      </Modal>
+      <Modal title={`Onboarding starten: ${u.name}`} open={dlg === 'onboarding'} onClose={close}>
+        {dlg === 'onboarding' && <StartOnboardingForm person={u} onDone={done} onCancel={close} />}
       </Modal>
       <Modal title="Review dokumentieren" open={!!dlg && typeof dlg === 'object'} onClose={close}>
         {dlg && typeof dlg === 'object' && <ReviewDocForm review={dlg.review} onDone={done} onCancel={close} />}
@@ -214,6 +221,35 @@ function ReviewDocForm({ review, onDone, onCancel }: { review: any; onDone: () =
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel}>Abbrechen</button>
         <button className="btn primary" disabled={f.busy}>Speichern</button>
+      </div>
+    </form>
+  );
+}
+
+function StartOnboardingForm({ person, onDone, onCancel }: { person: any; onDone: () => void; onCancel: () => void }) {
+  const meta = useMeta();
+  const toast = useToast();
+  const f = useForm({ mentor_id: String(meta.user.id), buddy_id: '', start_date: todayYmd(), goal: '' });
+  const people = meta.users.filter((x) => x.active && x.id !== person.id);
+  const submit = () =>
+    f.run(async () => {
+      await api.post('/onboarding/plans', { user_id: person.id, ...f.values });
+      toast('Onboarding-Plan angelegt');
+      onDone();
+    }).catch(() => {});
+  return (
+    <form className="form" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+      <ErrorBox error={f.error} />
+      <p className="small muted" style={{ margin: 0 }}>Legt den Standardplan nach den fünf Cs an (17 Schritte mit Fälligkeiten ab Startdatum, verknüpft mit dem Grundkurs). Schritte lassen sich danach ergänzen.</p>
+      <div className="form-grid">
+        <SelectField label="Mentor" value={f.values.mentor_id} onChange={f.set('mentor_id')} options={people.map((x) => ({ value: x.id, label: x.name }))} />
+        <SelectField label="Buddy" value={f.values.buddy_id} onChange={f.set('buddy_id')} placeholder="– noch offen –" options={people.map((x) => ({ value: x.id, label: x.name }))} />
+        <TextField label="Startdatum" type="date" required value={f.values.start_date} onChange={f.set('start_date')} error={f.errors.start_date} />
+      </div>
+      <TextArea label="Vereinbartes Ziel (optional)" value={f.values.goal} onChange={f.set('goal')} rows={2} help="z. B. „In den ersten 90 Tagen sicher Erstgespräche führen“ – ohne Umsatzversprechen." />
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onCancel}>Abbrechen</button>
+        <button className="btn primary" disabled={f.busy}>Onboarding starten</button>
       </div>
     </form>
   );

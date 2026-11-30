@@ -14,6 +14,7 @@ import {
   Network,
   Settings,
   Upload,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -122,8 +123,9 @@ export function Layout({ children }: { children: ReactNode }) {
         {link('/dubletten', <Copy size={18} />, 'Dubletten')}
         {link('/import', <Upload size={18} />, 'CSV-Import')}
         {user.role === 'admin' && link('/verwaltung', <Settings size={18} />, 'Verwaltung')}
+        {link('/konto', <UserCog size={18} />, 'Mein Konto')}
         <div className="sidebar-foot">
-          <div className="who">{user.name}</div>
+          <NavLink to="/konto" className="who" style={{ color: '#fff', textDecoration: 'none' }} title="Mein Konto">{user.name}</NavLink>
           <div className="role">{ROLES[user.role]}</div>
           <button onClick={logout} title="Abmelden">
             <LogOut size={14} aria-hidden />
