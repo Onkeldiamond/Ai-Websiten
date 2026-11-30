@@ -15,6 +15,7 @@
     "start": "tsx server/index.ts",
     "demo:reset": "tsx scripts/seed-demo.ts --reset",
     "setup:prod": "tsx scripts/create-admin.ts",
+    "invite": "tsx scripts/invite.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },

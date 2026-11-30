@@ -1,0 +1,89 @@
+#cloud-config
+# ─────────────────────────────────────────────────────────────────────────────
+# Struktur Cockpit – automatische Einrichtung eines Hetzner-Cloud-Servers
+# (Ubuntu 24.04, Standort Nürnberg oder Falkenstein).
+#
+# Diesen gesamten Text beim Erstellen des Servers unter „Cloud config“ einfügen
+# und NUR die vier Werte im Abschnitt „BITTE AUSFÜLLEN“ ersetzen.
+# Anleitung: docs/GO-LIVE.md
+# ─────────────────────────────────────────────────────────────────────────────
+
+write_files:
+  - path: /root/struktur-cockpit.env
+    permissions: "0600"
+    content: |
+      # ===== BITTE AUSFÜLLEN =====================================================
+      DOMAIN=cockpit.beispiel.de
+      ADMIN_EMAIL=tom@beispiel.de
+      ADMIN_NAME=Tom
+      GITHUB_TOKEN=github_pat_HIER_EINFUEGEN
+      # ===========================================================================
+      REPO=Onkeldiamond/Ai-Websiten
+      BRANCH=claude/crm-edelmetall-vertrieb-b3xf3o
+
+  - path: /root/struktur-cockpit-setup.sh
+    permissions: "0700"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      exec > >(tee -a /root/struktur-cockpit-setup.log) 2>&1
+      echo "== Struktur Cockpit Einrichtung $(date -Is) =="
+      set -a; source /root/struktur-cockpit.env; set +a
+
+      echo "-- 1. Automatische Sicherheitsupdates"
+      apt-get update
+      DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl git ufw fail2ban unattended-upgrades
+      printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+      systemctl enable --now unattended-upgrades
+
+      echo "-- 2. Firewall: nur SSH, HTTP, HTTPS"
+      ufw default deny incoming
+      ufw default allow outgoing
+      ufw allow OpenSSH
+      ufw allow 80/tcp
+      ufw allow 443/tcp
+      ufw --force enable
+
+      echo "-- 3. Schutz gegen Passwort-Raten (fail2ban); SSH nur mit Schlüssel, falls einer hinterlegt ist"
+      systemctl enable --now fail2ban
+      if [ -s /root/.ssh/authorized_keys ]; then
+        printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' > /etc/ssh/sshd_config.d/90-struktur-cockpit.conf
+        systemctl restart ssh || systemctl restart sshd || true
+      fi
+
+      echo "-- 4. Docker"
+      if ! command -v docker >/dev/null; then curl -fsSL https://get.docker.com | sh; fi
+
+      echo "-- 5. Code von GitHub (nur Lesezugriff)"
+      if [ ! -d /opt/struktur-cockpit/.git ]; then
+        git clone --depth 1 -b "$BRANCH" "https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.git" /opt/struktur-cockpit
+      fi
+
+      echo "-- 6. Konfiguration"
+      cat > /opt/struktur-cockpit/deploy/hetzner/.env <<EOF
+      DOMAIN=${DOMAIN}
+      BOOTSTRAP_ADMIN_EMAIL=${ADMIN_EMAIL}
+      BOOTSTRAP_ADMIN_NAME=${ADMIN_NAME}
+      APP_NAME=Struktur Cockpit
+      APP_TAGLINE=Vertrieb & Struktur
+      EOF
+      chmod 600 /opt/struktur-cockpit/deploy/hetzner/.env
+      chmod +x /opt/struktur-cockpit/deploy/hetzner/*.sh
+
+      echo "-- 7. Start"
+      cd /opt/struktur-cockpit/deploy/hetzner
+      docker compose up -d --build
+
+      echo "-- 8. Einladungslink für den ersten Admin-Zugang"
+      for i in $(seq 1 90); do
+        if docker compose exec -T app test -f /var/data/ersteinrichtung-link.txt 2>/dev/null; then
+          docker compose exec -T app cat /var/data/ersteinrichtung-link.txt > /root/ERSTEINRICHTUNG.txt
+          chmod 600 /root/ERSTEINRICHTUNG.txt
+          break
+        fi
+        sleep 5
+      done
+      echo "== Fertig. Einladungslink: cat /root/ERSTEINRICHTUNG.txt =="
+
+runcmd:
+  - [bash, /root/struktur-cockpit-setup.sh]

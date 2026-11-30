@@ -8,7 +8,7 @@ mit echter Datenbank, Anmeldung und serverseitig geprüften Rechten.
 > technische Sicherheit, Datenschutz, Hosting und betriebliche Zuständigkeiten gesondert geprüft werden.
 
 **Vorführung:** [`docs/VORFUEHRUNG.md`](docs/VORFUEHRUNG.md) – fünfminütige Anleitung für das Gespräch mit Tom.
-**Echtbetrieb:** [`docs/GO-LIVE.md`](docs/GO-LIVE.md) – was wir brauchen, Einrichtung auf Render (Frankfurt), erste Schritte für Tom.
+**Echtbetrieb:** [`docs/GO-LIVE.md`](docs/GO-LIVE.md) – Einrichtung bei **Hetzner** (deutscher Anbieter, Server in Deutschland) mit automatischer Server-Einrichtung (`deploy/hetzner/`), erste Schritte für Tom, Betrieb und Datenschutz.
 
 ### Version 3 – bereit für den Echtbetrieb
 - **Einladungslinks** statt Passwörter: Zugänge ohne Passwort anlegen, persönlichen Link weitergeben, Person legt Passwort selbst fest (14 Tage gültig, einmal nutzbar). „Passwort-Link“ zum Zurücksetzen, „Mein Konto“ zum Ändern.

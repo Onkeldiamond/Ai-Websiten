@@ -1,10 +1,15 @@
-# Struktur Cockpit – Container für Hosting (z. B. Render, Region Frankfurt)
+# Struktur Cockpit – Container für den Server (Hetzner per docker compose, alternativ Render)
 FROM node:22-bookworm-slim
 
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Abhängigkeiten (inkl. Build-Werkzeuge; better-sqlite3 nutzt vorkompilierte Binärdateien)
+# Compiler-Werkzeuge für better-sqlite3 (falls keine vorkompilierte Version heruntergeladen werden kann)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
+
+# Abhängigkeiten
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev
 

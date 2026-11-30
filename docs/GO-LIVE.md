@@ -1,81 +1,115 @@
-# Go-live: Struktur Cockpit für Tom
+# Go-live: Struktur Cockpit bei Hetzner (Server in Deutschland)
 
-Ziel: Tom und sein Team arbeiten unter einer eigenen Webadresse mit echten Zugängen.
-Zusätzlich gibt es eine öffentliche Demo-Adresse mit fiktiven Daten zum Zeigen (auch auf iPad/Handy).
+Ziel: Tom und sein Team arbeiten unter einer eigenen Adresse (z. B. `https://cockpit.toms-domain.de`)
+auf einem Server eines deutschen Anbieters mit Standort Deutschland.
 
----
+Der Server richtet sich beim Anlegen **selbst** ein (Datei `deploy/hetzner/cloud-init.yaml`):
+automatische Sicherheitsupdates, Firewall (nur SSH/HTTP/HTTPS), Schutz gegen Passwort-Raten,
+Docker, HTTPS-Zertifikat (Let's Encrypt, automatische Verlängerung) und das CRM.
 
-## 1. Was ich von euch brauche
-
-### Von dir (Deimantas) – für den technischen Start
-| # | Was | Warum |
-|---|---|---|
-| 1 | **GitHub-Zugriff für Claude freischalten** (claude.ai → Einstellungen → Connectors → GitHub, Claude-App für das Repository installieren) | Der Code liegt bisher nur in dieser Sitzung. Render holt ihn von GitHub. |
-| 2 | **Render-Konto** (render.com, mit deiner Firmen-E-Mail) und Zahlungsmittel | Hosting in Frankfurt. Echtbetrieb nach meinem Kenntnisstand ca. 7–8 USD/Monat (Plan „Starter“ + 1 GB Laufwerk), Demo kostenlos – bitte aktuelle Preise bei Render prüfen. |
-| 3 | Entscheidung: **eigene Adresse?** (z. B. `cockpit.domain-von-tom.de`) | Ohne eigene Domain läuft es unter `…onrender.com`. Mit Domain: einen DNS-Eintrag beim Domain-Anbieter setzen. |
-
-### Von Tom – fachlich (kann nach dem Start ergänzt werden)
-| # | Was | Format |
-|---|---|---|
-| 1 | **Toms Login-E-Mail** und Name, wie er angezeigt werden soll | Text |
-| 2 | **Struktur:** alle Teamleiter und Partner mit Führungsperson, Karrierestufe, Team | `vorlagen/struktur-import.csv` ausfüllen |
-| 3 | **Karrierestufen-Bezeichnungen**, wie Tom sie verwendet (falls abweichend) | Liste |
-| 4 | **Zuteilungsregeln** für neue Interessenten bestätigen oder anpassen (siehe Seite „Eingang“) | kurze Rückmeldung |
-| 5 | **Kursinhalte:** Skool-Links bzw. Video-Links je Lektion, ggf. weitere Lektionen | Liste: Lektion → Link |
-| 6 | **Bestehende Interessenten** aus Google Sheets (optional) | `vorlagen/kontakte-import.csv` |
-| 7 | **Wer führt welche Reviews**, welcher Mentor für welche neue Person | kurze Liste |
-| 8 | Optional: **Logo und Farben** | Datei / Hex-Werte |
-
-### Rechtlich – vor dem Eintragen echter Kundendaten zu klären (nicht technisch lösbar)
-- **Wer ist Verantwortlicher** für die Kundendaten (Tom persönlich, seine Firma, die Vertriebsgesellschaft)? Bei selbstständigen Partnern im Strukturvertrieb ist das nicht selbstverständlich.
-- **Auftragsverarbeitungsvertrag** mit Render (Render bietet ein DPA an) und ggf. zwischen dir und Tom, wenn du den Betrieb übernimmst.
-- Kurze **Datenschutzinformation** für Interessenten (woher die Daten kommen, wofür sie genutzt werden).
-- **Lösch- und Aufbewahrungsfristen** (z. B. nach wie vielen Monaten ohne Kontakt archiviert/gelöscht wird).
-Diese Punkte bitte mit Datenschutzberatung/Anwalt klären. Das System speichert bewusst nur Kontakt- und Vertriebsdaten.
+Geprüft: Dieser Aufbau (CRM + Caddy über `docker compose`) wurde vollständig mit HTTPS, Einladungslink,
+Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 
 ---
 
-## 2. Einrichtung auf Render (ca. 20 Minuten)
+## 1. Was vorher da sein muss
 
-1. Code auf GitHub bringen (erledige ich, sobald der GitHub-Zugriff freigeschaltet ist).
-2. Bei Render: **New → Blueprint** → Repository `Ai-Websiten` wählen → Render liest `render.yaml` und schlägt zwei Dienste vor:
-   - `struktur-cockpit` (Echtbetrieb, Frankfurt, Plan „Starter“, Laufwerk 1 GB)
-   - `struktur-cockpit-demo` (Demo, kostenlos)
-3. Beim Echtbetrieb diese Werte eintragen:
-   - `BOOTSTRAP_ADMIN_EMAIL` = Toms E-Mail
-   - `BOOTSTRAP_ADMIN_NAME` = z. B. „Tom Weigl“
-   - `PUBLIC_URL` = die spätere Adresse, z. B. `https://struktur-cockpit.onrender.com`
-4. **Apply** → Render baut beide Dienste (einige Minuten).
-5. Im Dienst `struktur-cockpit` → **Logs** öffnen. Dort steht einmalig:
-   `Ersteinrichtung: Admin-Zugang für … angelegt. Passwort festlegen über diesen Link: https://…/einladung/…`
-   Diesen Link **persönlich an Tom** geben. Er legt sein Passwort selbst fest (Link 14 Tage gültig, einmal nutzbar).
-6. Optional eigene Domain: Dienst → Settings → Custom Domains → Anweisung von Render beim Domain-Anbieter eintragen. Danach `PUBLIC_URL` anpassen.
-
-Die Demo-Adresse (`struktur-cockpit-demo…onrender.com`) kann sofort geteilt werden. Sie schläft nach Inaktivität und braucht beim ersten Aufruf ca. 30–60 Sekunden; bei jedem Neustart werden die Beispieldaten neu erzeugt.
+| # | Was | Wo | Hinweis |
+|---|---|---|---|
+| 1 | **Hetzner-Konto** | hetzner.com → „Cloud“ → Registrieren | Identitätsprüfung kann etwas dauern. |
+| 2 | **AV-Vertrag mit Hetzner** | Hetzner-Kundenkonto (accounts.hetzner.com) → Bereich zum Auftragsverarbeitungsvertrag | Online abschließen; Verantwortlicher ist, wer die Kundendaten verantwortet (mit Tom klären). |
+| 3 | **Eine (Sub-)Domain** | beim Domain-Anbieter von Tom oder dir | z. B. `cockpit.toms-domain.de`. Ohne Domain gibt es kein gültiges HTTPS. |
+| 4 | **GitHub-Lesezugriff für den Server** | github.com → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate | Resource owner: **Onkeldiamond** · Repository access: **Only select repositories → Ai-Websiten** · Permissions: **Contents: Read-only** · Gültigkeit z. B. 1 Jahr. Token kopieren (beginnt mit `github_pat_`). |
+| 5 | **Toms Login-E-Mail und Name** | – | wird der erste Admin-Zugang |
 
 ---
 
-## 3. Erste Schritte für Tom im System
+## 2. Server anlegen (ca. 10 Minuten + 10 Minuten Wartezeit)
 
-Die Startseite zeigt eine Karte „Erste Schritte“, solange die Struktur leer ist:
-1. **Verwaltung → Struktur importieren** (`vorlagen/struktur-import.csv`) → Vorschau prüfen → „Zugänge anlegen“.
-2. **Einladungslinks** an Teamleiter und Partner weitergeben (z. B. per WhatsApp). Jede Person legt ihr Passwort selbst fest. Das System verschickt nichts.
+1. **Cloud Console** (console.hetzner.cloud) → neues Projekt „Struktur Cockpit“ → **Server hinzufügen**.
+2. **Standort:** Nürnberg oder Falkenstein (Deutschland). *Nicht* Helsinki, Ashburn, Hillsboro oder Singapur.
+3. **Image:** Ubuntu 24.04.
+4. **Typ:** kleinster Shared-vCPU-Typ mit x86 (2 vCPU, 4 GB RAM reichen deutlich).
+5. **Netzwerk:** IPv4 und IPv6 aktiviert lassen.
+6. **SSH-Key:** optional. Ohne Schlüssel schickt Hetzner ein Root-Passwort per E-Mail; dann nutzt du die Web-Konsole (siehe unten). Mit Schlüssel wird SSH-Passwort-Login automatisch abgeschaltet.
+7. **Backups:** **aktivieren** (kleiner Aufpreis). Das sind tägliche Abbilder des ganzen Servers, getrennt vom Server gespeichert – die wichtigste Sicherung.
+8. **Cloud config:** den kompletten Inhalt von `deploy/hetzner/cloud-init.yaml` einfügen und oben **nur die vier Werte** ersetzen:
+   ```
+   DOMAIN=cockpit.toms-domain.de
+   ADMIN_EMAIL=toms@email.de
+   ADMIN_NAME=Tom Weigl
+   GITHUB_TOKEN=github_pat_…
+   ```
+9. **Name:** z. B. `struktur-cockpit` → **Kostenpflichtig erstellen**.
+10. Die angezeigte **IPv4-Adresse** notieren.
+
+## 3. Domain auf den Server zeigen lassen
+
+Beim Domain-Anbieter einen **A-Eintrag** anlegen: `cockpit` → IPv4-Adresse des Servers
+(optional zusätzlich einen AAAA-Eintrag mit der IPv6-Adresse).
+Das HTTPS-Zertifikat holt sich der Server automatisch, sobald der Eintrag wirkt (wenige Minuten bis wenige Stunden).
+
+## 4. Einladungslink für Tom abholen
+
+1. In der Cloud Console beim Server oben rechts **Konsole (>_)** öffnen.
+2. Anmelden als `root` (Passwort aus der Hetzner-E-Mail, beim ersten Mal muss es geändert werden).
+3. Eingeben:
+   ```
+   cat /root/ERSTEINRICHTUNG.txt
+   ```
+4. Den angezeigten Link **persönlich an Tom** geben. Er legt darüber sein Passwort fest (14 Tage gültig, einmal nutzbar).
+
+Falls die Datei noch fehlt, läuft die Einrichtung noch: `tail -f /root/struktur-cockpit-setup.log` (Beenden mit Strg+C).
+
+---
+
+## 5. Erste Schritte für Tom im System
+
+Die Startseite zeigt „Erste Schritte“, solange die Struktur leer ist:
+1. **Verwaltung → Struktur importieren** (`vorlagen/struktur-import.csv`) → Vorschau → „Zugänge anlegen“.
+2. **Einladungslinks** persönlich an Teamleiter und Partner weitergeben. Das System verschickt nichts.
 3. **Kurse → Lektion bearbeiten:** Video- oder Skool-Links eintragen.
-4. **CSV-Import:** bestehende Interessenten übernehmen (Dubletten werden übersprungen).
-5. Für neue Partner auf der Personenseite **„Onboarding starten“** (Standardplan nach den fünf Cs mit Mentor und Buddy).
-
-Passwort vergessen? Verwaltung → Zugang → **„Passwort-Link“** erzeugen und weitergeben.
+4. **CSV-Import:** bestehende Interessenten übernehmen.
+5. Für neue Partner auf der Personenseite **„Onboarding starten“**.
 
 ---
 
-## 4. Betrieb
+## 6. Betrieb – Befehle in der Server-Konsole
 
-| Thema | Umsetzung |
+| Aufgabe | Befehl |
 |---|---|
-| Datenhaltung | SQLite-Datei auf dem dauerhaften Render-Laufwerk (`/var/data/crm.sqlite`) |
-| Sicherung | automatisch täglich in `/var/data/backups`, 14 Tage aufbewahrt. **Zusätzlich empfohlen:** monatlich eine Sicherung herunterladen (Render Shell) – das Laufwerk selbst ist keine externe Sicherung. |
-| Updates | neue Version auf GitHub → Render baut automatisch neu; Datenbank-Migrationen laufen beim Start |
-| Sicherheit | HTTPS durch Render, Secure-Cookies, Passwörter als scrypt-Hash, Einladungslinks nur als Hash gespeichert, Rechte serverseitig |
-| Überwachung | Render prüft `/api/health`; bei Ausfall E-Mail-Benachrichtigung in Render aktivieren |
+| Neue Version einspielen | `/opt/struktur-cockpit/deploy/hetzner/update.sh` |
+| Einladungslink der Ersteinrichtung erneut anzeigen | `/opt/struktur-cockpit/deploy/hetzner/zugang.sh` |
+| **Notfall:** neuen Passwort-Link für eine Person (z. B. Tom) | `/opt/struktur-cockpit/deploy/hetzner/zugang.sh toms@email.de` |
+| Datenbank-Sicherung als Datei ablegen | `/opt/struktur-cockpit/deploy/hetzner/sicherung-export.sh` |
+| Status | `cd /opt/struktur-cockpit/deploy/hetzner && docker compose ps` |
 
-**Grenzen der jetzigen Lösung:** Eine Instanz mit SQLite reicht für Tom und ein Team bis in die niedrige dreistellige Personenzahl. Darüber hinaus oder bei mehreren Strukturen: Umzug auf PostgreSQL. Keine Zwei-Faktor-Anmeldung, kein E-Mail-Versand, keine historische Strukturzuordnung (siehe README).
+**Sicherungen (drei Ebenen):**
+1. Hetzner-Backups: tägliches Abbild des ganzen Servers (getrennt gespeichert) – bei Server-Erstellung aktivieren.
+2. Die Anwendung selbst: tägliche Datenbank-Sicherung im Datenlaufwerk, 14 Tage aufbewahrt.
+3. Empfehlung: monatlich `sicherung-export.sh` ausführen und die Datei an einen zweiten, sicheren Ort kopieren.
+
+**Updates:** Sicherheitsupdates des Betriebssystems laufen automatisch. Neue CRM-Versionen spielst du mit `update.sh` ein; Datenbank-Migrationen laufen beim Start.
+
+**GitHub-Token** läuft nach der gewählten Zeit ab → dann neues Token erzeugen und auf dem Server in
+`/opt/struktur-cockpit/.git/config` die Adresse ersetzen (oder mich fragen).
+
+---
+
+## 7. Datenschutz – was zusätzlich zu klären ist
+
+Der deutsche Anbieter vereinfacht vieles, ersetzt aber keine Datenschutzprüfung:
+- **Verantwortlicher** für die Kundendaten (Tom persönlich, seine Firma oder die Vertriebsgesellschaft) und Rolle der selbstständigen Partner
+- **AV-Verträge:** mit Hetzner; zwischen dir und Tom, wenn du den Betrieb übernimmst
+- **Datenschutzhinweis** für Interessenten (Webinar-Formular, Webseite)
+- **Lösch- und Aufbewahrungsfristen**
+- **Verzeichnis der Verarbeitungstätigkeiten** und kurze Beschreibung der technischen Schutzmaßnahmen (diese Anleitung hilft dabei)
+
+Bitte abschließend mit Datenschutzberatung/Anwalt klären. Keine echten Kundendaten in KI-Chats kopieren.
+
+---
+
+## Alternative: Render (US-Anbieter, Rechenzentrum Frankfurt)
+
+`render.yaml` liegt weiterhin bei: weniger Einrichtung und Wartung, aber US-Unternehmen (Drittlandbezug, US-Gesetze).
+Für eine **öffentliche Demo mit fiktiven Daten** ist das unkritisch und kostenlos möglich (Dienst `struktur-cockpit-demo`).

@@ -1,0 +1,10 @@
+# HTTPS-Zertifikat wird automatisch bei Let's Encrypt besorgt und erneuert.
+# Voraussetzung: Der DNS-Eintrag der Domain zeigt auf die IP-Adresse des Servers.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy app:3001
+}

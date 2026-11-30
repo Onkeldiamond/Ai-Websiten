@@ -1,0 +1,47 @@
+# Struktur Cockpit auf einem eigenen Server (z. B. Hetzner Cloud, Standort Deutschland)
+#  - app   : das CRM (Daten im Docker-Volume „crm-daten“ → /var/data)
+#  - caddy : Webserver davor, besorgt und erneuert das HTTPS-Zertifikat automatisch (Let's Encrypt)
+# Start:  docker compose up -d --build     (im Ordner deploy/hetzner, Werte in .env)
+name: struktur-cockpit
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_PATH: /var/data/crm.sqlite
+      TRUST_PROXY: "1"
+      COOKIE_SECURE: "true"
+      PUBLIC_URL: https://${DOMAIN}
+    volumes:
+      - crm-daten:/var/data
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  crm-daten:
+  caddy-data:
+  caddy-config:

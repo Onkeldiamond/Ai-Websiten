@@ -32,6 +32,15 @@ function bootstrap(db: DB) {
     console.log('  Passwort festlegen über diesen Link (14 Tage gültig, nur einmal nutzbar):');
     console.log(`  ${base}/einladung/${inv.token}`);
     console.log('  ════════════════════════════════════════════════════════════\n');
+    // Link zusätzlich in eine nur für den Server-Admin lesbare Datei neben der Datenbank schreiben
+    if (cfg.databasePath !== ':memory:') {
+      try {
+        const file = path.join(path.dirname(path.resolve(cfg.databasePath)), 'ersteinrichtung-link.txt');
+        fs.writeFileSync(file, `Admin-Zugang ${email}\n${base}/einladung/${inv.token}\n(gültig 14 Tage, einmal nutzbar)\n`, { mode: 0o600 });
+      } catch {
+        /* nur Komfort */
+      }
+    }
   }
   if (getMeta(db, 'mode') === 'production' && ensureCourseTemplate(db)) console.log('  Kursvorlage „Start als Vertriebspartner“ angelegt.');
 }
