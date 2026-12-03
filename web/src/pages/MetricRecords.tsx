@@ -17,6 +17,7 @@ export function MetricRecordsPage() {
   const m = data?.metric;
   const team = meta.teams.find((t) => t.id === Number(sp.get('team_id')))?.name;
   const owner = sp.get('owner_id') ? userName(meta, Number(sp.get('owner_id'))) : null;
+  const originLabel = { webinar: 'Webinar-Leads', produkt: 'aus Produkt-Webinaren', recruiting: 'aus Recruiting-Webinaren', other: 'andere Leads' }[sp.get('origin') ?? ''] ?? null;
   const scopeLabel = { own: 'Eigene Leistung', team: 'Direktes Team', structure: 'Gesamte Unterstruktur' }[sp.get('scope') ?? ''] ?? null;
   const person = sp.get('person_id') ? userName(meta, Number(sp.get('person_id'))) : sp.get('scope') ? meta.user.name : null;
 
@@ -30,7 +31,7 @@ export function MetricRecordsPage() {
               {m.kind === 'period' ? `Zeitraum ${fmtDate(data.period.from)} – ${fmtDate(data.period.to)}` : 'Stand heute'}
               {team && ` · ${team}`}
               {owner && ` · ${owner}`}
-              {person && ` · ${person}`}{scopeLabel && ` – ${scopeLabel}`}
+              {person && ` · ${person}`}{scopeLabel && ` – ${scopeLabel}`}{originLabel && ` · ${originLabel}`}
             </>
           )
         }

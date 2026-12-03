@@ -20,6 +20,7 @@ import { DuplicatesPage } from './pages/Duplicates';
 import { ImportPage } from './pages/Import';
 import { LoginPage } from './pages/Login';
 import { AccountPage, InvitePage } from './pages/Account';
+import { WebinarDetailPage, WebinarsPage } from './pages/Webinars';
 import { MetricRecordsPage } from './pages/MetricRecords';
 import { PipelinePage } from './pages/Pipeline';
 import { ReportsPage } from './pages/Reports';
@@ -37,6 +38,8 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/eingang" element={<IntakePage />} />
+        <Route path="/webinare" element={<WebinarsPage />} />
+        <Route path="/webinare/:id" element={<WebinarDetailPage />} />
         <Route path="/struktur" element={<StructurePage />} />
         <Route path="/struktur/:id" element={<PersonPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />

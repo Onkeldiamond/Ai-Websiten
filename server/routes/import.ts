@@ -13,6 +13,8 @@ import { badRequest, h, parse } from '../lib/http.js';
 import { normalizeEmail, normalizePhone } from '../lib/normalize.js';
 import { dayStartUtc } from '../lib/time.js';
 import { resolveAssignment } from '../scope.js';
+import { registerForWebinar } from './webinars.js';
+const yes = (v: string | undefined) => !!v && /^(ja|j|yes|y|x|1|true|wahr)$/i.test(v.trim());
 
 const HEADER_MAP: Record<string, string> = {
   vorname: 'first_name', firstname: 'first_name', 'first name': 'first_name', first_name: 'first_name',
@@ -24,6 +26,8 @@ const HEADER_MAP: Record<string, string> = {
   einladender: 'inviter_name', 'eingeladen von': 'inviter_name', inviter: 'inviter_name', einladendencode: 'inviter_name',
   webinar: 'webinar_origin', 'webinar-herkunft': 'webinar_origin', webinar_origin: 'webinar_origin',
   quelle: 'source', source: 'source',
+  live: 'attended', 'live dabei': 'attended', teilnahme: 'attended', teilgenommen: 'attended', attended: 'attended',
+  'bis zum ende': 'stayed', 'bis ende': 'stayed',
   'angemeldet am': 'created_at', anmeldedatum: 'created_at', datum: 'created_at', 'submitted at': 'created_at', zeitstempel: 'created_at',
 };
 
@@ -33,6 +37,7 @@ const bodySchema = z.object({
   owner_id: z.coerce.number().int().positive().optional(),
   default_source: z.enum(Object.keys(CONTACT_SOURCES) as [string, ...string[]]).default('webinar'),
   webinar_origin: z.string().trim().max(160).optional(),
+  webinar_id: z.coerce.number().int().positive().optional(),
 });
 
 function parseDate(v: string): string | null {
@@ -110,6 +115,8 @@ export function importRouter(ctx: AppContext) {
             source,
             created_at: (rec.created_at && parseDate(rec.created_at)) || null,
           },
+          attended: yes(rec.attended),
+          stayed: yes(rec.stayed),
         };
       });
 
@@ -130,17 +137,33 @@ export function importRouter(ctx: AppContext) {
            inviter_name, group_code, webinar_origin, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       );
       let created = 0;
+      let registered = 0;
+      const webinar = b.webinar_id ? (db.prepare('SELECT id, kind FROM webinars WHERE id = ?').get(b.webinar_id) as { id: number; kind: string } | undefined) : undefined;
+      if (b.webinar_id && !webinar) throw badRequest('Webinar nicht gefunden.');
       db.transaction(() => {
         for (const row of rows) {
-          if (row.status !== 'neu') continue;
           const d = row.data;
-          insert.run(d.first_name, d.last_name, d.email, d.email_normalized, d.phone, d.phone_normalized, d.source, ownerId, teamId,
-            d.inviter_name, d.group_code, d.webinar_origin, user.id, d.created_at ?? now, now);
-          created++;
+          if (row.status === 'neu') {
+            const id = Number(
+              insert.run(d.first_name, d.last_name, d.email, d.email_normalized, d.phone, d.phone_normalized, d.source, ownerId, teamId,
+                d.inviter_name, d.group_code, d.webinar_origin, user.id, d.created_at ?? now, now).lastInsertRowid,
+            );
+            created++;
+            if (webinar) {
+              registerForWebinar(db, { webinar_id: webinar.id, contact_id: id, registered_at: d.created_at ?? now, inviter_name: d.inviter_name, attended: row.attended, stayed_to_end: row.stayed, is_origin: true });
+              if (webinar.kind === 'recruiting') db.prepare(`UPDATE contacts SET recruiting_status = 'interessiert', recruiting_changed_at = ? WHERE id = ? AND recruiting_status IS NULL`).run(now, id);
+              registered++;
+            }
+          } else if (webinar && row.status === 'dublette_vorhanden' && d.email_normalized) {
+            // Bekannte Person: kein neuer Kontakt, aber die Anmeldung zu diesem Webinar wird ergänzt
+            const existing = db.prepare('SELECT id FROM contacts WHERE email_normalized = ? ORDER BY id LIMIT 1').get(d.email_normalized) as { id: number };
+            registerForWebinar(db, { webinar_id: webinar.id, contact_id: existing.id, registered_at: d.created_at ?? now, inviter_name: d.inviter_name, attended: row.attended, stayed_to_end: row.stayed });
+            registered++;
+          }
         }
       })();
-      audit(db, user.id, 'contact', null, 'import', { ...summary, created });
-      res.json({ summary, created });
+      audit(db, user.id, 'contact', null, 'import', { ...summary, created, registered, webinar_id: webinar?.id });
+      res.json({ summary, created, registered });
     }),
   );
   return r;

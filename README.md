@@ -10,6 +10,12 @@ mit echter Datenbank, Anmeldung und serverseitig geprüften Rechten.
 **Vorführung:** [`docs/VORFUEHRUNG.md`](docs/VORFUEHRUNG.md) – fünfminütige Anleitung für das Gespräch mit Tom.
 **Echtbetrieb:** [`docs/GO-LIVE.md`](docs/GO-LIVE.md) – Einrichtung bei **Hetzner** (deutscher Anbieter, Server in Deutschland) mit automatischer Server-Einrichtung (`deploy/hetzner/`), erste Schritte für Tom, Betrieb und Datenschutz.
 
+### Version 4 – Webinare
+- Neuer Bereich **Webinare**: Produkt- und Recruiting-Webinare getrennt, mit Anmeldungen, Live-Teilnahme, „bis zum Ende“, neuen Kontakten und Ergebnissen (Termine, Anträge, Abschlüsse bzw. Kennenlerngespräche und neue Partner).
+- **Webinar-Leads im Vergleich** zu anderen Leads (Empfehlung, Webseite, Ads) mit allen Kennzahlen, Drilldown und Zeitraum bis 90 Tage.
+- **Recruiting-Status** am Kontakt (interessiert → Kennenlerngespräch → Partner geworden), optional mit dem späteren Zugang verknüpft; Kennzahl „Partner gewonnen“.
+- Webinar-Historie je Kontakt; erneute Anmeldungen erzeugen keine doppelten Kontakte. Teilnehmerlisten per CSV einem Webinar zuordnen. Herkunftsfilter in der Kontaktliste.
+
 ### Version 3 – bereit für den Echtbetrieb
 - **Einladungslinks** statt Passwörter: Zugänge ohne Passwort anlegen, persönlichen Link weitergeben, Person legt Passwort selbst fest (14 Tage gültig, einmal nutzbar). „Passwort-Link“ zum Zurücksetzen, „Mein Konto“ zum Ändern.
 - **Strukturimport** per CSV mit Vorschau, Fehlerprüfung (unbekannte Führungsperson, Partner als Führungsperson, Kreise) und Einladungslinks für alle (`vorlagen/struktur-import.csv`).
@@ -32,7 +38,7 @@ npm run build && npm start   # http://localhost:3001
 ```
 
 ```bash
-npm test                # 43 Tests (Abläufe, Rechte, Struktur, Kennzahlen, Vorführfälle, Echtbetrieb)
+npm test                # 49 Tests (Abläufe, Rechte, Struktur, Kennzahlen, Vorführfälle, Echtbetrieb, Webinare)
 npm run typecheck
 ```
 

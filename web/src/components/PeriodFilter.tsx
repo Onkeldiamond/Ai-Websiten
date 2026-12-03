@@ -6,7 +6,7 @@ export type Scope = 'own' | 'team' | 'structure';
 export interface PeriodState {
   from: string;
   to: string;
-  preset: '7' | 'month' | 'custom';
+  preset: '7' | 'month' | '90' | 'custom';
   person_id: string;
   scope: Scope | '';
   /** Altfeld (Kompatibilität mit bestehenden Seiten) */
@@ -15,12 +15,12 @@ export interface PeriodState {
 }
 
 /** Zeitraum- und Personenfilter, im URL gespeichert (teilbar, Zurück-Taste funktioniert). */
-export function usePeriod(defaultScope: Scope | '' = ''): [PeriodState, (p: Partial<PeriodState>) => void] {
+export function usePeriod(defaultScope: Scope | '' = '', defaultPreset: PeriodState['preset'] = 'month'): [PeriodState, (p: Partial<PeriodState>) => void] {
   const [sp, setSp] = useSearchParams();
   const today = todayYmd();
-  const preset = (sp.get('preset') as PeriodState['preset']) ?? 'month';
+  const preset = (sp.get('preset') as PeriodState['preset']) ?? defaultPreset;
   const to = preset === 'custom' ? (sp.get('to') ?? today) : today;
-  const from = preset === 'custom' ? (sp.get('from') ?? today.slice(0, 8) + '01') : preset === '7' ? addDaysYmd(today, -6) : today.slice(0, 8) + '01';
+  const from = preset === 'custom' ? (sp.get('from') ?? today.slice(0, 8) + '01') : preset === '7' ? addDaysYmd(today, -6) : preset === '90' ? addDaysYmd(today, -89) : today.slice(0, 8) + '01';
   const state: PeriodState = {
     from,
     to,
@@ -33,7 +33,7 @@ export function usePeriod(defaultScope: Scope | '' = ''): [PeriodState, (p: Part
   const update = (p: Partial<PeriodState>) => {
     const next = { ...state, ...p };
     const n = new URLSearchParams();
-    if (next.preset !== 'month') n.set('preset', next.preset);
+    if (next.preset !== defaultPreset) n.set('preset', next.preset);
     if (next.preset === 'custom') (n.set('from', next.from), n.set('to', next.to));
     if (next.person_id) n.set('person_id', next.person_id);
     if (next.scope && next.scope !== defaultScope) n.set('scope', next.scope);
@@ -55,7 +55,7 @@ export const periodQs = (p: Partial<PeriodState> & { from: string; to: string })
 
 export const SCOPE_LABELS: Record<Scope, string> = { own: 'Eigene Leistung', team: 'Direktes Team', structure: 'Gesamte Unterstruktur' };
 
-export function PeriodFilter({ value, onChange, showScope = true }: { value: PeriodState; onChange: (p: Partial<PeriodState>) => void; showScope?: boolean }) {
+export function PeriodFilter({ value, onChange, showScope = true, with90 = false }: { value: PeriodState; onChange: (p: Partial<PeriodState>) => void; showScope?: boolean; with90?: boolean }) {
   const meta = useMeta();
   const leader = meta.user.role !== 'partner';
   const people = meta.users.filter((u) => u.active && (u.id === meta.user.id || meta.user.role === 'admin' || meta.user.downlineIds.includes(u.id)));
@@ -66,6 +66,7 @@ export function PeriodFilter({ value, onChange, showScope = true }: { value: Per
         <div className="segmented" role="group" aria-labelledby="period-label">
           <button type="button" aria-pressed={value.preset === '7'} onClick={() => onChange({ preset: '7' })}>Letzte 7 Tage</button>
           <button type="button" aria-pressed={value.preset === 'month'} onClick={() => onChange({ preset: 'month' })}>Laufender Monat</button>
+          {with90 && <button type="button" aria-pressed={value.preset === '90'} onClick={() => onChange({ preset: '90' })}>Letzte 90 Tage</button>}
           <button type="button" aria-pressed={value.preset === 'custom'} onClick={() => onChange({ preset: 'custom' })}>Benutzerdefiniert</button>
         </div>
       </div>

@@ -90,6 +90,8 @@ const listQuery = z.object({
   team_id: z.coerce.number().int().optional(),
   source: z.string().optional(),
   status: z.enum(['active', 'archived', 'all']).default('active'),
+  origin: z.enum(['webinar', 'produkt', 'recruiting', 'other']).optional(),
+  webinar_id: z.coerce.number().int().optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -103,6 +105,10 @@ function buildListWhere(user: SessionUser, q: z.infer<typeof listQuery>) {
   if (q.owner_id) (where.push('c.owner_id = ?'), params.push(q.owner_id));
   if (q.team_id) (where.push('c.team_id = ?'), params.push(q.team_id));
   if (q.source) (where.push('c.source = ?'), params.push(q.source));
+  if (q.origin === 'webinar') where.push('c.origin_webinar_id IS NOT NULL');
+  if (q.origin === 'other') where.push('c.origin_webinar_id IS NULL');
+  if (q.origin === 'produkt' || q.origin === 'recruiting') (where.push('c.origin_webinar_id IN (SELECT id FROM webinars WHERE kind = ?)'), params.push(q.origin));
+  if (q.webinar_id) (where.push('c.id IN (SELECT contact_id FROM webinar_registrations WHERE webinar_id = ?)'), params.push(q.webinar_id));
   if (q.q) {
     const like = `%${q.q.toLowerCase()}%`;
     where.push(
@@ -126,7 +132,8 @@ export function contactsRouter(ctx: AppContext) {
       const rows = db
         .prepare(
           `SELECT c.id, c.first_name, c.last_name, c.email, c.phone, c.source, c.owner_id, c.team_id, c.group_code,
-                  c.inviter_name, c.webinar_origin, c.created_at, c.archived_at,
+                  c.inviter_name, c.webinar_origin, c.created_at, c.archived_at, c.recruiting_status,
+                  (SELECT w.title || '|' || w.kind FROM webinars w WHERE w.id = c.origin_webinar_id) AS origin_webinar,
                   u.name AS owner_name, t.name AS team_name,
                   (SELECT COUNT(*) FROM opportunities o JOIN pipeline_stages s ON s.id = o.stage_id
                      WHERE o.contact_id = c.id AND s.kind = 'open') AS open_opportunities,
@@ -256,7 +263,17 @@ export function contactsRouter(ctx: AppContext) {
       const inbound = db
         .prepare(`SELECT i.*, u.name AS assigned_name FROM inbound_requests i LEFT JOIN users u ON u.id = i.assigned_to WHERE i.contact_id = ? ORDER BY i.received_at DESC`)
         .all(id);
-      res.json({ contact, opportunities, appointments, tasks, activities, stageHistory, duplicates, inbound });
+      const webinars = db
+        .prepare(
+          `SELECT r.*, w.title, w.kind, w.starts_at, (c.origin_webinar_id = w.id) AS is_origin
+           FROM webinar_registrations r JOIN webinars w ON w.id = r.webinar_id JOIN contacts c ON c.id = r.contact_id
+           WHERE r.contact_id = ? ORDER BY w.starts_at DESC`,
+        )
+        .all(id);
+      const partnerUser = contact.partner_user_id
+        ? db.prepare('SELECT id, name FROM users WHERE id = ?').get(contact.partner_user_id)
+        : null;
+      res.json({ contact, opportunities, appointments, tasks, activities, stageHistory, duplicates, inbound, webinars, partnerUser });
     }),
   );
 

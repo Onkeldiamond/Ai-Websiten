@@ -1,9 +1,9 @@
 import { Upload } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CONTACT_SOURCES } from '../../../shared/enums';
 import { ApiError, api } from '../api';
-import { Alert, Badge, Card, ErrorBox, PageHeader, SelectField, TextField, optionsFrom, useToast } from '../components/ui';
+import { Alert, Badge, Card, ErrorBox, PageHeader, SelectField, TextField, optionsFrom, useLoad, useToast } from '../components/ui';
 import { useMeta } from '../state';
 
 const STATUS: Record<string, { label: string; tone: any }> = {
@@ -26,7 +26,11 @@ export function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<number | null>(null);
 
-  const body = (commit: boolean) => ({ csv, commit, owner_id: Number(owner), default_source: source, webinar_origin: webinar || undefined });
+  const [sp] = useSearchParams();
+  const [webinarId, setWebinarId] = useState(sp.get('webinar') ?? '');
+  const webinars = useLoad(() => api.get('/webinars'), []);
+  const [registered, setRegistered] = useState<number | null>(null);
+  const body = (commit: boolean) => ({ csv, commit, owner_id: Number(owner), default_source: source, webinar_origin: webinar || undefined, webinar_id: webinarId ? Number(webinarId) : undefined });
   const run = async (commit: boolean) => {
     setBusy(true);
     setError(null);
@@ -34,6 +38,7 @@ export function ImportPage() {
       const r = await api.post('/import/contacts', body(commit));
       if (commit) {
         setDone(r.created);
+        setRegistered(r.registered ?? null);
         setPreview(null);
         toast(`${r.created} Kontakte importiert`);
       } else setPreview(r);
@@ -68,7 +73,20 @@ export function ImportPage() {
                   <SelectField label="Betreuung der neuen Kontakte" value={owner} onChange={setOwner} options={meta.users.filter((u) => u.active).map((u) => ({ value: u.id, label: u.name }))} />
                 )}
                 <SelectField label="Quelle (falls nicht in der Datei)" value={source} onChange={setSource} options={optionsFrom(CONTACT_SOURCES)} />
-                <TextField label="Webinar-Herkunft (optional)" className="full" value={webinar} onChange={setWebinar} placeholder="z. B. Vermögen neu denken – 12.03." />
+                <SelectField
+                  label="Webinar zuordnen (optional)"
+                  className="full"
+                  value={webinarId}
+                  onChange={(v) => {
+                    setWebinarId(v);
+                    const w = webinars.data?.rows.find((x: any) => String(x.id) === v);
+                    if (w) setSource(w.kind === 'recruiting' ? 'karriere_webinar' : 'produkt_webinar');
+                  }}
+                  placeholder="– kein Webinar –"
+                  options={(webinars.data?.rows ?? []).map((w: any) => ({ value: w.id, label: `${new Date(w.starts_at).toLocaleDateString('de-DE')} · ${w.title} (${w.kind === 'recruiting' ? 'Recruiting' : 'Produkt'})` }))}
+                  help="Bekannte Personen werden nicht doppelt angelegt, aber als Anmeldung zu diesem Webinar ergänzt. Spalten „Live“ und „Bis zum Ende“ (ja/nein) werden übernommen."
+                />
+                {!webinarId && <TextField label="Webinar-Herkunft als Text (optional)" className="full" value={webinar} onChange={setWebinar} placeholder="z. B. Vermögen neu denken – 12.03." />}
               </div>
               <ErrorBox error={error} />
               <div className="form-actions">
@@ -77,7 +95,12 @@ export function ImportPage() {
             </div>
           </Card>
 
-          {done !== null && <Alert tone="info"><strong>{done} Kontakte importiert.</strong> <Link to="/kontakte">Zu den Kontakten</Link></Alert>}
+          {done !== null && (
+            <Alert tone="info">
+              <strong>{done} Kontakte importiert.</strong>{registered !== null && webinarId && <> {registered} Anmeldungen dem Webinar zugeordnet. <Link to={`/webinare/${webinarId}`}>Zum Webinar</Link> · </>}{' '}
+              <Link to="/kontakte">Zu den Kontakten</Link>
+            </Alert>
+          )}
 
           {preview && (
             <Card

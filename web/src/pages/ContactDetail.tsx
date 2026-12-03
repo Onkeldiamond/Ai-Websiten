@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRightLeft, CalendarClock, Check, Inbox, Mail, MessageCircle, MessagesSquare, Pencil, Phone, StickyNote, Users, Video } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ACTIVITY_TYPES, APPOINTMENT_STATUS, ARCHIVE_REASONS, CONTACT_SOURCES } from '../../../shared/enums';
+import { ACTIVITY_TYPES, APPOINTMENT_STATUS, ARCHIVE_REASONS, CONTACT_SOURCES, RECRUITING_STATUS, WEBINAR_KINDS } from '../../../shared/enums';
 import { api } from '../api';
 import { ActivityForm, AppointmentForm, ContactForm, ConversationForm, OpportunityForm, StageChangeDialog, StageSelect, TaskForm } from '../components/forms';
 import { useMeta, type Stage } from '../state';
@@ -23,6 +23,7 @@ export function ContactDetailPage() {
   const [tab, setTab] = useState<'verlauf' | 'chancen' | 'termine' | 'aufgaben'>('verlauf');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [archiveReason, setArchiveReason] = useState('');
+  const [recruit, setRecruit] = useState<{ status: string; user: string } | null>(null);
   const meta = useMeta();
   const [stageTarget, setStageTarget] = useState<{ opp: any; target: Stage } | null>(null);
   const stageBy = (key: string) => meta.stages.find((s) => s.key === key && s.active);
@@ -31,7 +32,14 @@ export function ContactDetailPage() {
 
   if (error) return <><PageHeader title="Kontakt" actions={<Link to="/kontakte" className="btn"><ArrowLeft size={16} /> Zur Liste</Link>} /><ErrorBox error={error} /></>;
   if (!data) return <Spinner />;
-  const { contact: c, opportunities, appointments, tasks, activities, stageHistory, duplicates, inbound } = data;
+  const { contact: c, opportunities, appointments, tasks, activities, stageHistory, duplicates, inbound, webinars, partnerUser } = data;
+  const rs = recruit ?? { status: c.recruiting_status ?? '', user: String(c.partner_user_id ?? '') };
+  const saveRecruiting = async () => {
+    await api.patch(`/contacts/${c.id}/recruiting`, { status: rs.status || null, partner_user_id: rs.status === 'partner_geworden' && rs.user ? Number(rs.user) : null });
+    toast('Recruiting-Status gespeichert');
+    setRecruit(null);
+    reload();
+  };
   const today = todayYmd();
   const openTasks = tasks.filter((t: any) => !t.completed_at);
 
@@ -92,7 +100,9 @@ export function ContactDetailPage() {
               })()}
               {(() => {
                 const t = openTasks[0];
-                return t ? <Badge tone={t.due_date < today ? 'danger' : undefined}>Nächster Schritt: {t.title} · {relativeDays(t.due_date, today)}</Badge> : <Badge tone="warn">Kein nächster Schritt geplant</Badge>;
+                if (c.recruiting_status === 'partner_geworden') return <Badge tone="ok">Partner geworden</Badge>;
+                if (t) return <Badge tone={t.due_date < today ? 'danger' : undefined}>Nächster Schritt: {t.title} · {relativeDays(t.due_date, today)}</Badge>;
+                return c.archived_at ? null : <Badge tone="warn">Kein nächster Schritt geplant</Badge>;
               })()}
               {c.archived_at && <Badge>Archiviert: {ARCHIVE_REASONS[c.archive_reason as keyof typeof ARCHIVE_REASONS] ?? c.archive_reason}</Badge>}
               {duplicates.visible.length + duplicates.hiddenCount > 0 && <Badge tone="warn">Mögliche Dublette</Badge>}
@@ -217,6 +227,33 @@ export function ContactDetailPage() {
         </section>
 
         <div className="stack">
+          {(c.recruiting_status || c.source === 'karriere_webinar') && (
+            <Card title="Recruiting" hint="Interesse an einer Partnerschaft">
+              <div className="form">
+                <SelectField label="Status" value={rs.status} onChange={(v) => setRecruit({ ...rs, status: v })} placeholder="– kein Recruiting –" options={Object.entries(RECRUITING_STATUS).map(([value, label]) => ({ value, label }))} />
+                {rs.status === 'partner_geworden' && (
+                  <SelectField label="Zugang verknüpfen (optional)" value={rs.user} onChange={(v) => setRecruit({ ...rs, user: v })} placeholder="– noch kein Zugang –" options={meta.users.filter((u) => u.active).map((u) => ({ value: u.id, label: u.name }))} help="Wenn die Person bereits einen Zugang im Struktur Cockpit hat." />
+                )}
+                {partnerUser && !recruit && <div className="small">Zugang: <Link to={`/struktur/${partnerUser.id}`}>{partnerUser.name}</Link></div>}
+                {recruit && <div className="form-actions"><button className="btn sm" onClick={() => setRecruit(null)}>Abbrechen</button><button className="btn sm primary" onClick={saveRecruiting}>Speichern</button></div>}
+              </div>
+            </Card>
+          )}
+          {webinars.length > 0 && (
+            <Card title="Webinare" hint={`${webinars.length} Anmeldung${webinars.length > 1 ? 'en' : ''}`} flush>
+              {webinars.map((w: any) => (
+                <div className="list-item" key={w.id}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="cell-title"><Link to={`/webinare/${w.webinar_id}`}>{w.title}</Link></div>
+                    <div className="cell-sub">{WEBINAR_KINDS[w.kind as keyof typeof WEBINAR_KINDS]} · {fmtDate(w.starts_at)}{w.is_origin ? ' · hierüber gekommen' : ''}</div>
+                    <div className="chips" style={{ marginTop: 4 }}>
+                      {w.starts_at > new Date().toISOString() ? <Badge tone="info">angemeldet</Badge> : w.stayed_to_end ? <Badge tone="ok">bis zum Ende dabei</Badge> : w.attended ? <Badge>live dabei</Badge> : <Badge tone="warn">nicht erschienen</Badge>}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
           <Card title="Stammdaten">
             <dl className="dl">
               <dt>E-Mail</dt><dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : '–'}</dd>

@@ -18,6 +18,7 @@ export function ContactsPage() {
     q: sp.get('q') ?? '',
     status: sp.get('status') ?? 'active',
     source: sp.get('source') ?? '',
+    origin: sp.get('origin') ?? '',
     owner_id: sp.get('owner_id') ?? '',
     team_id: sp.get('team_id') ?? '',
   };
@@ -66,6 +67,16 @@ export function ContactsPage() {
             <option value="active">Aktiv</option>
             <option value="archived">Archiviert</option>
             <option value="all">Alle</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="c-origin">Herkunft</label>
+          <select id="c-origin" className="select" value={filters.origin} onChange={(e) => setFilter('origin', e.target.value)}>
+            <option value="">Alle Leads</option>
+            <option value="webinar">Webinar-Leads</option>
+            <option value="produkt">aus Produkt-Webinaren</option>
+            <option value="recruiting">aus Recruiting-Webinaren</option>
+            <option value="other">Andere Leads</option>
           </select>
         </div>
         <div className="field">
@@ -126,6 +137,11 @@ export function ContactsPage() {
                     <td className="nowrap">{c.phone ?? '–'}</td>
                     <td>
                       {CONTACT_SOURCES[c.source as keyof typeof CONTACT_SOURCES] ?? c.source}
+                      {c.origin_webinar && (
+                        <div style={{ marginTop: 2 }}>
+                          <Badge tone={c.origin_webinar.endsWith('|recruiting') ? 'info' : 'gold'}>{c.origin_webinar.endsWith('|recruiting') ? 'Recruiting-Webinar' : 'Produkt-Webinar'}</Badge>
+                        </div>
+                      )}
                       {(c.group_code || c.inviter_name) && <div className="cell-sub">{[c.group_code, c.inviter_name && `über ${c.inviter_name}`].filter(Boolean).join(' · ')}</div>}
                     </td>
                     <td>

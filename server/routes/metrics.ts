@@ -64,7 +64,7 @@ export function metricsRouter(ctx: AppContext) {
       const q = parse(periodQuery, req.query);
       const period = resolvePeriod(ctx, q);
       const prev = previousPeriod(period);
-      const f = { team_id: q.team_id, owner_id: q.owner_id, person_ids: personFilter(db, user, q) };
+      const f = { team_id: q.team_id, owner_id: q.owner_id, person_ids: personFilter(db, user, q), origin: q.origin, origin_webinar_id: q.origin_webinar_id };
       const cur = computeAll(ctx, user, period, f);
       const before = computeAll(ctx, user, prev, f);
       res.json({
@@ -89,7 +89,7 @@ export function metricsRouter(ctx: AppContext) {
       const q = parse(periodQuery, req.query);
       const period = resolvePeriod(ctx, q);
       const m = makeMetricContext(period, ctx.now());
-      const rows = metricRecords(db, def, req.user!, m, { team_id: q.team_id, owner_id: q.owner_id, person_ids: personFilter(db, req.user!, q) });
+      const rows = metricRecords(db, def, req.user!, m, { team_id: q.team_id, owner_id: q.owner_id, person_ids: personFilter(db, req.user!, q), origin: q.origin, origin_webinar_id: q.origin_webinar_id });
       const { where: _w, ...meta } = def;
       res.json({ metric: meta, period: { from: period.from, to: period.to }, rows });
     }),

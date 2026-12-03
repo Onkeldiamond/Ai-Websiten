@@ -23,6 +23,7 @@ import { loadEnv } from '../server/config.js';
 import { getMeta, openDatabase, setMeta, type DB } from '../server/db/connection.js';
 import { normalizeEmail, normalizePhone } from '../server/lib/normalize.js';
 import { addDays, berlinDate, dayStartUtc } from '../server/lib/time.js';
+import { registerForWebinar } from '../server/routes/webinars.js';
 
 export const DEMO_PASSWORD = 'demo-passwort';
 
@@ -121,6 +122,24 @@ export function seedDemo(db: DB, now = new Date()) {
      VALUES (?,?,?,?,?,?,?,?,?,?,1,?)`,
   );
   const allPeople = [markus, sabine, lisa, ben, jonas, lea, kim, paul, nora, timo, elif, can, mara, felix, jana, ole];
+
+  // ------------------------------------------------------------ Webinare (fiktiv)
+  const insWebinar = db.prepare('INSERT INTO webinars (title, kind, starts_at, group_code, notes, created_by, created_at) VALUES (?,?,?,?,?,?,?)');
+  const webinar = (title: string, kind: string, days: number, code: string) =>
+    ({ id: Number(insWebinar.run(title, kind, iso(atHour(T + days * D, 19)), code, 'Beispiel-Webinar (fiktive Daten)', tom, iso(T - 60 * D)).lastInsertRowid), at: atHour(T + days * D, 19) });
+  const productWebinars = [
+    webinar('Vermögen neu denken – Grundlagen', 'produkt', -45, 'VND-A'),
+    webinar('Vermögen neu denken – Sparplan verstehen', 'produkt', -24, 'VND-B'),
+    webinar('Vermögen neu denken – Fragen & Antworten', 'produkt', -4, 'VND-C'),
+    webinar('Vermögen neu denken – Grundlagen', 'produkt', 9, 'VND-D'),
+  ];
+  const recruitingWebinars = [
+    webinar('Karriere-Webinar: Nebenberuflich starten', 'recruiting', -38, 'KAR-A'),
+    webinar('Karriere-Webinar: Nebenberuflich starten', 'recruiting', -12, 'KAR-B'),
+    webinar('Karriere-Webinar: Nebenberuflich starten', 'recruiting', 16, 'KAR-C'),
+  ];
+  /** Webinar, zu dem sich jemand zum Zeitpunkt t angemeldet hat: das nächste danach. */
+  const nextWebinar = (list: { id: number; at: number }[], t: number) => list.find((w) => w.at >= t) ?? list[list.length - 1];
   let n = 0;
 
   const makeContact = (owner: number, special?: Special, forcedFinal?: string) => {
@@ -159,6 +178,12 @@ export function seedDemo(db: DB, now = new Date()) {
         isWebinar ? 'VND-' + (tm === tSued || tm === tSuedWest ? 'SUED' : 'NORD') : null,
         isWebinar ? 'Vermögen neu denken – Produkt-Webinar (Beispiel)' : null, firstContact, owner, iso(created), iso(created)).lastInsertRowid,
     );
+    if (isWebinar) {
+      const w = nextWebinar(productWebinars, created);
+      const past = w.at < T;
+      const attended = past && (steps.length >= 3 || rnd() < 0.55);
+      registerForWebinar(db, { webinar_id: w.id, contact_id: cid, registered_at: iso(created), inviter_name: inviter ? nameOf(inviter) : null, attended, stayed_to_end: attended && rnd() < 0.82, is_origin: true });
+    }
     if (source !== 'eigenkontakt') {
       insInbound.run(cid, source, iso(created), inviter ? nameOf(inviter) : null, inviter, isWebinar ? 'VND' : null, isWebinar ? 'Vermögen neu denken (Beispiel)' : null,
         'neu_angelegt', owner, 'Beispieleingang aus der Vergangenheit (fiktiv)', tom);
@@ -251,6 +276,74 @@ export function seedDemo(db: DB, now = new Date()) {
     for (let i = 0; i < count; i++) ids.push(makeContact(owner));
     contactsByOwner.set(owner, ids);
   }
+  // Weitere Webinar-Anmeldungen ohne Verkaufschance (angemeldet, teils nicht erschienen, nachgefasst)
+  const followers = [lisa, ben, jonas, lea, timo, elif, can, ole];
+  const extraNames = ['Anja', 'Bruno', 'Celine', 'Dennis', 'Eva', 'Fabian', 'Gina', 'Hugo', 'Iris', 'Jens', 'Katrin', 'Lars', 'Merle', 'Nils', 'Olga', 'Pia'];
+  let ex = 0;
+  productWebinars.forEach((w, wi) => {
+    const count = wi === 3 ? 6 : 9;
+    for (let i = 0; i < count; i++) {
+      const owner = followers[(ex + i) % followers.length];
+      const fn = extraNames[ex % extraNames.length];
+      const ln = pick(lastNames);
+      ex++;
+      const past = w.at < T;
+      const created = past ? w.at - int(2, 9) * D : T - int(4, 36) * H;
+      const email = `${fn}.${ln}.w${ex}@example.com`.toLowerCase().replace('ä', 'ae');
+      const attended = past && rnd() < 0.5;
+      const contacted = past ? iso(clamp(w.at + int(1, 3) * D)) : null;
+      const archived = past && !attended && rnd() < 0.5;
+      const cid = Number(
+        insContact.run(fn, ln, email, normalizeEmail(email), null, null, 'produkt_webinar', owner, teamOf(owner), null, w === productWebinars[0] ? 'VND-A' : 'VND',
+          'Vermögen neu denken (Beispiel)', contacted, owner, iso(created), iso(created)).lastInsertRowid,
+      );
+      if (archived) db.prepare(`UPDATE contacts SET archived_at = ?, archive_reason = 'kein_interesse', archived_by = ? WHERE id = ?`).run(contacted, owner, cid);
+      registerForWebinar(db, { webinar_id: w.id, contact_id: cid, registered_at: iso(created), attended, stayed_to_end: attended && rnd() < 0.7, is_origin: true });
+      insInbound.run(cid, 'produkt_webinar', iso(created), null, null, 'VND', 'Vermögen neu denken (Beispiel)', 'neu_angelegt', owner, 'Beispieleingang aus der Vergangenheit (fiktiv)', tom);
+      if (contacted) insAct.run(cid, null, 'anruf', attended ? 'Nach dem Webinar angerufen, aktuell kein Bedarf – später erneut melden.' : 'Nicht erschienen, Aufzeichnung angeboten.', contacted, owner, contacted);
+    }
+  });
+  // Bestehende Kontakte, die sich zusätzlich zu einem späteren Webinar angemeldet haben (Historie, keine neue Zuordnung)
+  for (const cid of (db.prepare(`SELECT id FROM contacts WHERE source = 'empfehlung' ORDER BY id LIMIT 4`).all() as { id: number }[]).map((r) => r.id))
+    registerForWebinar(db, { webinar_id: productWebinars[2].id, contact_id: cid, registered_at: iso(productWebinars[2].at - 3 * D), attended: true, stayed_to_end: true });
+
+  // Recruiting-Interessenten aus den Karriere-Webinaren
+  const recruit = (w: { id: number; at: number }, fn: string, ln: string, owner: number, status: string | null, changedDaysAgo: number | null, partnerUser: number | null = null) => {
+    const past = w.at < T;
+    const created = past ? w.at - int(2, 8) * D : T - int(4, 30) * H;
+    const email = `${fn}.${ln}.karriere@example.com`.toLowerCase().replace('ö', 'oe');
+    const contacted = past ? iso(clamp(w.at + D)) : null;
+    const cid = Number(
+      insContact.run(fn, ln, email, normalizeEmail(email), null, null, 'karriere_webinar', owner, teamOf(owner), null, 'KAR', 'Karriere-Webinar (Beispiel)', contacted, owner, iso(created), iso(created)).lastInsertRowid,
+    );
+    const changed = changedDaysAgo === null ? iso(created) : iso(T - changedDaysAgo * D);
+    db.prepare('UPDATE contacts SET recruiting_status = ?, recruiting_changed_at = ?, partner_user_id = ? WHERE id = ?').run(status, changed, partnerUser, cid);
+    if (status === 'kein_interesse') db.prepare(`UPDATE contacts SET archived_at = ?, archive_reason = 'kein_interesse', archived_by = ? WHERE id = ?`).run(changed, owner, cid);
+    const attended = past && status !== null && status !== 'interessiert' ? true : past && rnd() < 0.5;
+    registerForWebinar(db, { webinar_id: w.id, contact_id: cid, registered_at: iso(created), attended, stayed_to_end: attended && status !== 'kein_interesse', is_origin: true });
+    insInbound.run(cid, 'karriere_webinar', iso(created), null, null, 'KAR', 'Karriere-Webinar (Beispiel)', 'neu_angelegt', owner,
+      'Regel 2: Karriere-Interessenten gehen an eine Führungskraft (Beispiel).', tom);
+    if (contacted) insAct.run(cid, null, 'zoom', status === 'partner_geworden' ? 'Kennenlerngespräch geführt, Einstieg als Partnerin/Partner besprochen.' : 'Nach dem Karriere-Webinar Kontakt aufgenommen.', contacted, owner, contacted);
+    return cid;
+  };
+  const [r1, r2, r3] = recruitingWebinars;
+  recruit(r1, 'Nora', 'Fink', paul, 'partner_geworden', 11, nora);
+  recruit(r1, 'Jana', 'Roth', felix, 'partner_geworden', 14, jana);
+  recruit(r1, 'Tilo', 'Brandt', markus, 'kennenlernen', 20);
+  recruit(r1, 'Sven', 'Albrecht', sabine, 'kein_interesse', 30);
+  recruit(r1, 'Ute', 'Graf', markus, 'kein_interesse', 31);
+  recruit(r1, 'Rafael', 'Ebert', felix, 'kein_interesse', 29);
+  recruit(r1, 'Kerstin', 'Lorenz', sabine, 'interessiert', null);
+  recruit(r2, 'Mehmet', 'Kaya', markus, 'partner_geworden', 3);
+  recruit(r2, 'Selin', 'Otto', sabine, 'kennenlernen', 6);
+  recruit(r2, 'Bastian', 'Pohl', paul, 'kennenlernen', 5);
+  recruit(r2, 'Vanessa', 'Thiel', felix, 'interessiert', null);
+  recruit(r2, 'Marco', 'Winter', tom, 'interessiert', null);
+  recruit(r2, 'Ilka', 'Sauer', sabine, 'kein_interesse', 8);
+  recruit(r3, 'Pascal', 'Vogt', markus, 'interessiert', null);
+  recruit(r3, 'Leonie', 'Hahn', sabine, 'interessiert', null);
+  recruit(r3, 'Tom', 'Zander', felix, 'interessiert', null);
+
   // Nora: ein frischer Interessent mit offener Erstkontakt-Aufgabe für „Mein Tag“
   makeContact(nora, undefined, 'neu');
 

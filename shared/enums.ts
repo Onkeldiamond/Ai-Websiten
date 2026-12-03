@@ -38,6 +38,15 @@ export const ONBOARDING_AREAS = {
   checkback: { label: 'Check-back', hint: 'Regelmäßige Reviews und nachverfolgte nächste Schritte' },
 } as const;
 
+export const WEBINAR_KINDS = { produkt: 'Produkt-Webinar', recruiting: 'Recruiting-Webinar' } as const;
+
+export const RECRUITING_STATUS = {
+  interessiert: 'Interessiert',
+  kennenlernen: 'Kennenlerngespräch',
+  partner_geworden: 'Partner geworden',
+  kein_interesse: 'Kein Interesse',
+} as const;
+
 export const ONBOARDING_KINDS = { lektion: 'Lerninhalt', praxis: 'Praxisaufgabe', kontakt: 'Kennenlernen' } as const;
 
 export const REVIEW_KINDS = { onboarding: 'Onboarding-Review', entwicklung: 'Entwicklungsgespräch' } as const;

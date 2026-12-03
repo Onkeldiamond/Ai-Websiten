@@ -45,6 +45,18 @@ Jede Zahl hat ihr eigenes Filterdatum. Die Reihe ist **keine Kohorte** (die Pers
 | `opps_lost` | Verloren | `lost_at` | analog für „Verloren“ |
 | `opps_closed` | Entschieden | `won_at` oder `lost_at` | gewonnen oder verloren im Zeitraum |
 
+## Webinare
+
+| Begriff | Definition |
+|---|---|
+| **Webinar-Lead** | Kontakt, der über ein Webinar ins System kam (`contacts.origin_webinar_id`, Erstkontakt). Andere Leads: alle übrigen. |
+| **Herkunftsfilter** | Jede Kennzahl lässt sich nach Herkunft filtern: Produkt-Webinar, Recruiting-Webinar, Webinar gesamt, andere. Es gilt: Produkt + Recruiting = Webinar; Webinar + andere = alle (per Test abgesichert). |
+| **Anmeldungen** | alle Anmeldungen zu einem Webinar, auch von bereits bekannten Kontakten (Mehrfach-Anmeldungen bleiben als Historie erhalten) |
+| **Live dabei / Bis zum Ende** | erfasst per CSV-Import (Spalten „Live“, „Bis zum Ende“) oder durch Abhaken; Teilnahmequote = Live ÷ Anmeldungen, nur für vergangene Webinare |
+| **Neue Kontakte eines Webinars** | Kontakte, die über dieses Webinar zuerst gekommen sind |
+| **Ergebnisse eines Webinars** | Kohorte der neuen Kontakte, *seit dem Webinar bis heute* (kein Zeitraumfilter): Termine wahrgenommen, Anträge, Abschlüsse (Produkt) bzw. Kennenlerngespräche, Partner geworden (Recruiting). Abschluss- bzw. Partnerquote = Kontakte mit Ergebnis ÷ neue Kontakte |
+| `recruits_won` – **Partner gewonnen** | Zeitraumkennzahl, Datum: Wechsel des Recruiting-Status auf „Partner geworden“; zählt der betreuenden Person |
+
 ## Stichtagskennzahlen (Stand jetzt)
 
 | Schlüssel | Bezeichnung | Bedingung |

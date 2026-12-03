@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Network,
+  Presentation,
   Settings,
   Upload,
   UserCog,
@@ -110,6 +111,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
         {link('/', <LayoutDashboard size={18} />, homeTitle(meta), true)}
         {link('/eingang', <Inbox size={18} />, 'Eingang')}
+        {link('/webinare', <Presentation size={18} />, 'Webinare')}
         {link('/kontakte', <Users size={18} />, 'Kontakte')}
         {link('/pipeline', <KanbanSquare size={18} />, 'Pipeline')}
         {link('/termine', <CalendarClock size={18} />, 'Termine')}

@@ -53,6 +53,12 @@ Leitsatz für den Einstieg: *„Das ist eine funktionierende Demo mit fiktiven P
 6. Beim Übungsgespräch **„Feedback geben“** → Rückmeldung → Haken „Fähigkeit überprüft“ → speichern.
    Status wechselt auf **„Fähigkeit überprüft“**.
 
+## Optional (+1 Minute) · Webinare
+
+- Links **Webinare** → oben „Webinar-Leads im Vergleich“: *„So viele Kontakte, Abschlüsse und neue Partner kamen aus Webinaren – und so viele aus anderen Quellen.“*
+- Ein Produkt-Webinar öffnen: Anmeldungen, live dabei, bis zum Ende, daraus entstandene Anträge und Abschlüsse.
+- Ein Recruiting-Webinar öffnen: Nora Fink und Jana Roth sind über das Karriere-Webinar gekommen und heute Partnerinnen in Einarbeitung.
+
 ## 4:45 – 5:00 · Abschluss
 
 - Kurz **Struktur** zeigen (Baum ausklappen) und sagen: *„Der Teamleiter sieht nur seinen Bereich – das wird auf dem Server geprüft, nicht nur in der Oberfläche.“*

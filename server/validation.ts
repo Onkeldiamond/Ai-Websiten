@@ -160,6 +160,8 @@ export const periodQuery = z.object({
   owner_id: optId,
   person_id: optId,
   scope: z.enum(['own', 'team', 'structure']).optional(),
+  origin: z.enum(['webinar', 'produkt', 'recruiting', 'other']).optional(),
+  origin_webinar_id: optId,
 });
 
 export const conversationSchema = z.object({

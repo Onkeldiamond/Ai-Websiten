@@ -22,6 +22,7 @@ import { HttpError, h, parse } from '../lib/http.js';
 import { normalizeEmail, normalizePhone } from '../lib/normalize.js';
 import { berlinDate } from '../lib/time.js';
 import { scopeSql, visibleUserIdsOf } from '../scope.js';
+import { registerForWebinar, webinarForSource } from './webinars.js';
 
 export interface InboundInput {
   first_name: string;
@@ -34,6 +35,8 @@ export interface InboundInput {
   campaign?: string | null;
   simulated: boolean;
   external_id?: string | null;
+  /** optional: konkretes Webinar; sonst wird bei Webinar-Quellen das passende ermittelt */
+  webinar_id?: number | null;
 }
 
 interface Candidate {
@@ -115,6 +118,7 @@ export function processInbound(db: DB, viewer: SessionUser, input: InboundInput,
   const inviter = input.inviter_id ? (db.prepare('SELECT id, name FROM users WHERE id = ?').get(input.inviter_id) as { id: number; name: string } | undefined) : undefined;
   const sim = input.simulated ? ' (Simulation)' : '';
 
+  const webinarId = input.webinar_id ?? webinarForSource(db, input.source, now);
   return db.transaction(() => {
     const existing = emailN
       ? (db.prepare('SELECT id, owner_id, first_name, last_name FROM contacts WHERE email_normalized = ? ORDER BY id LIMIT 1').get(emailN) as
@@ -132,6 +136,7 @@ export function processInbound(db: DB, viewer: SessionUser, input: InboundInput,
       db.prepare('INSERT INTO activities (contact_id, type, body, occurred_at, user_id, created_at) VALUES (?,?,?,?,?,?)').run(
         existing.id, 'eingang', `Erneute Anmeldung über ${sourceLabel}${sim}${input.campaign ? ` – ${input.campaign}` : ''}. ${rule}`, nowIso, viewer.id, nowIso,
       );
+      if (webinarId) registerForWebinar(db, { webinar_id: webinarId, contact_id: existing.id, registered_at: nowIso, inviter_name: inviter?.name ?? null });
       const team = (db.prepare('SELECT team_id FROM users WHERE id = ?').get(existing.owner_id) as { team_id: number | null }).team_id;
       const task = db
         .prepare(`INSERT INTO tasks (contact_id, title, details, due_date, assignee_id, team_id, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`)
@@ -148,6 +153,9 @@ export function processInbound(db: DB, viewer: SessionUser, input: InboundInput,
       .run(input.first_name, input.last_name, input.email, emailN, input.phone, normalizePhone(input.phone), input.source, owner.id, owner.team_id,
         inviter?.name ?? null, input.group_code ?? null, input.campaign ?? null, viewer.id, nowIso, nowIso);
     const contactId = Number(c.lastInsertRowid);
+    if (webinarId) registerForWebinar(db, { webinar_id: webinarId, contact_id: contactId, registered_at: nowIso, inviter_name: inviter?.name ?? null, is_origin: true });
+    if (input.source === 'karriere_webinar')
+      db.prepare(`UPDATE contacts SET recruiting_status = 'interessiert', recruiting_changed_at = ? WHERE id = ?`).run(nowIso, contactId);
     db.prepare(
       `INSERT INTO inbound_requests (contact_id, source, received_at, inviter_name, inviter_id, group_code, campaign, outcome, assigned_to, rule, is_simulated, external_id, created_by)
        VALUES (?,?,?,?,?,?,?,'neu_angelegt',?,?,?,?,?)`,

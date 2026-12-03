@@ -218,6 +218,18 @@ export const METRICS: MetricDef[] = [
     }),
   },
   {
+    key: 'recruits_won',
+    label: 'Partner gewonnen',
+    entity: 'contact',
+    kind: 'period',
+    basis: 'Datum, an dem der Recruiting-Status auf „Partner geworden“ gesetzt wurde',
+    definition: 'Interessenten für eine Partnerschaft, die im Zeitraum als „Partner geworden“ markiert wurden. Zählt der betreuenden Person.',
+    where: (m) => ({
+      sql: `c.recruiting_status = 'partner_geworden' AND c.recruiting_changed_at >= ? AND c.recruiting_changed_at < ?`,
+      params: [m.period.fromUtc, m.period.toUtcExcl],
+    }),
+  },
+  {
     key: 'tasks_overdue',
     label: 'Aufgaben überfällig',
     entity: 'task',
@@ -297,9 +309,14 @@ export const RATES: RateDef[] = [
 
 export const metricByKey = new Map(METRICS.map((m) => [m.key, m]));
 
+export type Origin = 'webinar' | 'produkt' | 'recruiting' | 'other';
 export interface MetricFilter {
   team_id?: number | null;
   owner_id?: number | null;
+  /** Herkunft des Kontakts (Erstkontakt): Webinar-Leads, nach Webinar-Art, oder andere Quelle */
+  origin?: Origin | null;
+  /** nur Kontakte, die über genau dieses Webinar gekommen sind */
+  origin_webinar_id?: number | null;
   /** Personenkreis (eigene Leistung / Team / Unterstruktur); leer = alle sichtbaren */
   person_ids?: number[] | null;
 }
@@ -315,6 +332,11 @@ function buildQuery(def: MetricDef, user: SessionUser, m: MetricContext, f: Metr
   const params: unknown[] = [...scope.params, ...w.params];
   if (f.team_id) (where.push(`${e.teamCol} = ?`), params.push(f.team_id));
   if (f.owner_id) (where.push(`${e.ownerCol} = ?`), params.push(f.owner_id));
+  if (f.origin === 'webinar') where.push('c.origin_webinar_id IS NOT NULL');
+  if (f.origin === 'other') where.push('c.origin_webinar_id IS NULL');
+  if (f.origin === 'produkt' || f.origin === 'recruiting')
+    (where.push(`c.origin_webinar_id IN (SELECT id FROM webinars WHERE kind = ?)`), params.push(f.origin));
+  if (f.origin_webinar_id) (where.push('c.origin_webinar_id = ?'), params.push(f.origin_webinar_id));
   if (f.person_ids) {
     if (!f.person_ids.length) where.push('0=1');
     else (where.push(`${e.ownerCol} IN (${f.person_ids.map(() => '?').join(',')})`), params.push(...f.person_ids));

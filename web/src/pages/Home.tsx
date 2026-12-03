@@ -25,6 +25,8 @@ function LeaderHome() {
   const q = periodQs({ from: p.from, to: p.to, person_id: String(personId), scope });
   const pq = periodQs({ from: p.from, to: p.to });
   const dash = useLoad(() => api.get(`/metrics/dashboard?${q}`), [q]);
+  const web = useLoad(() => api.get(`/metrics/dashboard?${q}&origin=webinar`), [q]);
+  const webV = Object.fromEntries((web.data?.metrics ?? []).map((m: any) => [m.key, m.value]));
   const me = useLoad(() => api.get(`/structure/people/${personId}?${pq}`), [personId, pq]);
   const tree = useLoad(() => api.get(`/structure?${pq}`), [pq]);
   const reviews = useLoad(() => api.get('/reviews'), []);
@@ -85,6 +87,19 @@ function LeaderHome() {
           </div>
           {dash.data ? <FunnelRow values={values} previous={previous} onOpen={(k) => drill(k, personId, scope)} /> : <Spinner />}
         </section>
+
+        {web.data && (
+          <div className="card" style={{ padding: '12px 16px' }}>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="small">
+                <strong>Davon aus Webinaren:</strong>{' '}
+                {fmtNum(webV.contacts_new)} neue Kontakte ({values.contacts_new ? Math.round((webV.contacts_new / values.contacts_new) * 100) : 0} %) ·{' '}
+                {fmtNum(webV.opps_application)} Anträge · {fmtNum(webV.opps_won)} Abschlüsse · {fmtNum(webV.recruits_won)} neue Partner
+              </div>
+              <Link to="/webinare" className="btn sm">Webinare ansehen</Link>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-main-side">
           <Card title="Wo braucht jemand Unterstützung?" hint="Beobachtbare Sachverhalte, Stand heute – keine Bewertung" flush>

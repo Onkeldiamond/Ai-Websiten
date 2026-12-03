@@ -27,6 +27,7 @@ import { metricsRouter } from './routes/metrics.js';
 import { opportunitiesRouter } from './routes/opportunities.js';
 import { demoRouter, intakeRouter } from './routes/intake.js';
 import { accountRouter, adminAccountsRouter, inviteRouter } from './routes/accounts.js';
+import { recruitingRouter, webinarsRouter } from './routes/webinars.js';
 import { coursesRouter, onboardingRouter } from './routes/onboarding.js';
 import { reviewsRouter, structureRouter } from './routes/structure.js';
 import { loginSchema } from './validation.js';
@@ -107,6 +108,8 @@ export function createApp(ctx: AppContext, opts: { staticDir?: string } = {}) {
   api.use(requireAuth);
   api.use('/meta', metaRouter(ctx));
   api.use('/contacts', contactsRouter(ctx));
+  api.use('/contacts', recruitingRouter(ctx));
+  api.use('/webinars', webinarsRouter(ctx));
   api.use('/duplicates', duplicatesRouter(ctx));
   api.use('/opportunities', opportunitiesRouter(ctx));
   api.use('/appointments', appointmentsRouter(ctx));
