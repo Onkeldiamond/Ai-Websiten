@@ -3,6 +3,8 @@ import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setMeta } from '../server/db/connection.js';
 import { ensureCourseTemplate } from '../server/templates.js';
+import { createInvite } from '../server/routes/accounts.js';
+import crypto from 'node:crypto';
 import { login, makeApp, seedStructure, tmpDbFile } from './helpers.js';
 
 const H = { 'X-Requested-With': 'StrukturCockpit' };
@@ -52,6 +54,20 @@ describe('Echtbetrieb', () => {
     // Nur Admins dürfen Links erzeugen
     const lead = await login(app, 'lead.a@test.local');
     expect((await lead.post(`/api/admin/users/${id}/invite`)).status).toBe(403);
+  });
+
+  it('Vorab festgelegter Erstlink (BOOTSTRAP_INVITE_TOKEN): nur der Hash wird gespeichert, Link einmal nutzbar', async () => {
+    const preset = 'Vorab_Schluessel_0123456789abcdefXYZ';
+    const uid = Number(
+      db.prepare(`INSERT INTO users (email, name, role, password_hash, created_at) VALUES ('erst@test.local','Erst','admin','!einladung-offen',?)`).run(new Date().toISOString()).lastInsertRowid,
+    );
+    createInvite(db, uid, null, 'einladung', preset);
+    const row = db.prepare('SELECT token_hash FROM invites WHERE user_id = ? AND used_at IS NULL').get(uid) as { token_hash: string };
+    expect(row.token_hash).toBe(crypto.createHash('sha256').update(preset).digest('hex'));
+    expect(row.token_hash).not.toContain(preset);
+    expect((await request(app).get(`/api/invite/${preset}`)).status).toBe(200);
+    expect((await request(app).post(`/api/invite/${preset}`).set(H).send({ password: 'ein-langes-passwort' })).status).toBe(200);
+    expect((await request(app).get(`/api/invite/${preset}`)).status).toBe(410);
   });
 
   it('Strukturimport: Vorschau erkennt Fehler, Übernahme legt Struktur mit Einladungen an', async () => {

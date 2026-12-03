@@ -7,6 +7,15 @@ Der Server richtet sich beim Anlegen **selbst** ein (Datei `deploy/hetzner/cloud
 automatische Sicherheitsupdates, Firewall (nur SSH/HTTP/HTTPS), Schutz gegen Passwort-Raten,
 Docker, HTTPS-Zertifikat (Let's Encrypt, automatische Verlängerung) und das CRM.
 
+Auf demselben Server laufen zwei getrennte Instanzen:
+
+| Adresse | Inhalt | Daten |
+|---|---|---|
+| `cockpit.<domain>` | Toms echtes CRM | eigene Datenbank, tägliche Sicherung |
+| `demo.<domain>` | Vorführ-Demo (drei Ansichten, Demo-Zugänge auf der Anmeldeseite) | eigene Datenbank, nur fiktive Daten, jede Nacht frisch aufgebaut, für Suchmaschinen gesperrt |
+
+Die Demo hat keine Verbindung zu den echten Daten. In der Demo nie echte Kundendaten eintragen – sie ist mit öffentlich sichtbaren Demo-Zugängen erreichbar.
+
 Geprüft: Dieser Aufbau (CRM + Caddy über `docker compose`) wurde vollständig mit HTTPS, Einladungslink,
 Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 
@@ -18,7 +27,7 @@ Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 |---|---|---|---|
 | 1 | **Hetzner-Konto** | hetzner.com → „Cloud“ → Registrieren | Identitätsprüfung kann etwas dauern. |
 | 2 | **AV-Vertrag mit Hetzner** | Hetzner-Kundenkonto (accounts.hetzner.com) → Bereich zum Auftragsverarbeitungsvertrag | Online abschließen; Verantwortlicher ist, wer die Kundendaten verantwortet (mit Tom klären). |
-| 3 | **Eine (Sub-)Domain** | beim Domain-Anbieter von Tom oder dir | z. B. `cockpit.toms-domain.de`. Ohne Domain gibt es kein gültiges HTTPS. |
+| 3 | **Eine Domain** | beim Domain-Anbieter von Tom oder dir | Zwei Subdomains davon: `cockpit.` und `demo.`. Ohne Domain gibt es kein gültiges HTTPS. Domains mit Umlaut in der Punycode-Schreibweise eintragen (z. B. `vermögen-neu-denken.com` → `xn--vermgen-neu-denken-g3b.com`). |
 | 4 | **GitHub-Lesezugriff für den Server** | github.com → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate | Resource owner: **Onkeldiamond** · Repository access: **Only select repositories → Ai-Websiten** · Permissions: **Contents: Read-only** · Gültigkeit z. B. 1 Jahr. Token kopieren (beginnt mit `github_pat_`). |
 | 5 | **Toms Login-E-Mail und Name** | – | wird der erste Admin-Zugang |
 
@@ -33,23 +42,35 @@ Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 5. **Netzwerk:** IPv4 und IPv6 aktiviert lassen.
 6. **SSH-Key:** optional. Ohne Schlüssel schickt Hetzner ein Root-Passwort per E-Mail; dann nutzt du die Web-Konsole (siehe unten). Mit Schlüssel wird SSH-Passwort-Login automatisch abgeschaltet.
 7. **Backups:** **aktivieren** (kleiner Aufpreis). Das sind tägliche Abbilder des ganzen Servers, getrennt vom Server gespeichert – die wichtigste Sicherung.
-8. **Cloud config:** den kompletten Inhalt von `deploy/hetzner/cloud-init.yaml` einfügen und oben **nur die vier Werte** ersetzen:
+8. **Cloud config:** den kompletten Inhalt von `deploy/hetzner/cloud-init.yaml` einfügen und oben **nur die Werte** im Abschnitt „BITTE AUSFÜLLEN“ ersetzen:
    ```
    DOMAIN=cockpit.toms-domain.de
+   DEMO_DOMAIN=demo.toms-domain.de
    ADMIN_EMAIL=toms@email.de
    ADMIN_NAME=Tom Weigl
    GITHUB_TOKEN=github_pat_…
+   INVITE_TOKEN=<zufällige Zeichenfolge, mind. 24 Zeichen>
    ```
+   Mit `INVITE_TOKEN` steht Toms erster Link schon vorher fest: `https://cockpit.toms-domain.de/einladung/<INVITE_TOKEN>`.
+   Den Text nach dem Erstellen nirgends aufbewahren oder weiterleiten (er enthält Token und Link).
 9. **Name:** z. B. `struktur-cockpit` → **Kostenpflichtig erstellen**.
 10. Die angezeigte **IPv4-Adresse** notieren.
 
 ## 3. Domain auf den Server zeigen lassen
 
-Beim Domain-Anbieter einen **A-Eintrag** anlegen: `cockpit` → IPv4-Adresse des Servers
-(optional zusätzlich einen AAAA-Eintrag mit der IPv6-Adresse).
+Beim Domain-Anbieter **zwei A-Einträge** anlegen: `cockpit` → IPv4-Adresse des Servers und `demo` → dieselbe Adresse
+(optional zusätzlich AAAA-Einträge mit der IPv6-Adresse).
+
+Bei IONOS: Domains & SSL → Domain → **DNS** → Eintrag hinzufügen → Typ **A**, Hostname `cockpit`, Zeigt auf: IPv4-Adresse → Speichern; dasselbe für `demo`.
+Zeigt die Domain dort auf fremde Nameserver, müssen die Einträge bei diesem Anbieter angelegt werden.
 Das HTTPS-Zertifikat holt sich der Server automatisch, sobald der Eintrag wirkt (wenige Minuten bis wenige Stunden).
 
-## 4. Einladungslink für Tom abholen
+## 4. Einladungslink für Tom
+
+Mit `INVITE_TOKEN` ist der Link bereits bekannt: `https://cockpit.<domain>/einladung/<INVITE_TOKEN>` – ihn **persönlich an Tom** geben,
+sobald `https://cockpit.<domain>` lädt (ca. 10–20 Minuten nach dem Erstellen und dem DNS-Eintrag).
+
+Ohne `INVITE_TOKEN` den Link in der Server-Konsole abholen:
 
 1. In der Cloud Console beim Server oben rechts **Konsole (>_)** öffnen.
 2. Anmelden als `root` (Passwort aus der Hetzner-E-Mail, beim ersten Mal muss es geändert werden).

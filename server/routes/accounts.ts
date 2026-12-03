@@ -26,8 +26,14 @@ export function baseUrl(req: Request) {
   return (process.env.PUBLIC_URL ?? `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
 }
 
-export function createInvite(db: DB, userId: number, createdBy: number | null, purpose: 'einladung' | 'passwort_reset' = 'einladung') {
-  const token = crypto.randomBytes(24).toString('base64url');
+export function createInvite(
+  db: DB,
+  userId: number,
+  createdBy: number | null,
+  purpose: 'einladung' | 'passwort_reset' = 'einladung',
+  presetToken?: string,
+) {
+  const token = presetToken ?? crypto.randomBytes(24).toString('base64url');
   const now = new Date();
   // Ältere offene Links derselben Person werden ungültig
   db.prepare('UPDATE invites SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(now.toISOString(), userId);

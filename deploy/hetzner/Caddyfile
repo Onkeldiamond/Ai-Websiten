@@ -8,3 +8,14 @@
 	}
 	reverse_proxy app:3001
 }
+
+# Vorführ-Instanz mit fiktiven Daten (eigene Datenbank). Suchmaschinen sollen sie nicht aufnehmen.
+{$DEMO_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	reverse_proxy demo:3001
+}

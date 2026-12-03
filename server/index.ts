@@ -7,8 +7,44 @@ import { normalizeEmail } from './lib/normalize.js';
 import { NO_PASSWORD, createInvite } from './routes/accounts.js';
 import { ensureCourseTemplate } from './templates.js';
 
+import { seedDemo } from '../scripts/seed-demo.js';
+
 const cfg = readConfig();
+
+/**
+ * Öffentliche Demo-Instanz (DEMO_INSTANCE=true, eigene Datenbank, nur fiktive Daten):
+ * Die Demo wird beim Start neu aufgebaut, wenn sie fehlt oder nicht von heute ist,
+ * und der Prozess beendet sich nachts, damit Docker ihn mit frischen Daten neu startet.
+ * Eine Datenbank, die nicht als Demo markiert ist, wird niemals angefasst.
+ */
+const demoInstance = process.env.DEMO_INSTANCE === 'true';
+if (demoInstance && cfg.databasePath !== ':memory:' && fs.existsSync(cfg.databasePath)) {
+  const probe = openDatabase(cfg.databasePath);
+  const probeMode = getMeta(probe, 'mode');
+  const seededOn = getMeta(probe, 'demo_seeded_on');
+  probe.close();
+  if (probeMode !== 'demo') {
+    console.error(`Abbruch: ${cfg.databasePath} ist keine Demo-Datenbank. DEMO_INSTANCE nur mit eigener Demo-Datenbank verwenden.`);
+    process.exit(1);
+  }
+  if (seededOn !== new Date().toISOString().slice(0, 10)) {
+    for (const suffix of ['', '-wal', '-shm']) if (fs.existsSync(cfg.databasePath + suffix)) fs.unlinkSync(cfg.databasePath + suffix);
+  }
+}
 const db = openDatabase(cfg.databasePath);
+if (demoInstance && (db.prepare('SELECT COUNT(*) n FROM users').get() as { n: number }).n === 0) {
+  db.transaction(() => {
+    seedDemo(db);
+    setMeta(db, 'demo_seeded_on', new Date().toISOString().slice(0, 10));
+  })();
+  console.log('  Demo mit fiktiven Daten aufgebaut.');
+}
+if (demoInstance) {
+  // Kurz nach Mitternacht (UTC) beenden – Docker startet neu, die Demo wird frisch aufgebaut.
+  const next = new Date();
+  next.setUTCHours(24, 5, 0, 0);
+  setTimeout(() => process.exit(0), next.getTime() - Date.now());
+}
 
 /**
  * Ersteinrichtung im Echtbetrieb (z. B. auf Render):
@@ -25,7 +61,10 @@ function bootstrap(db: DB) {
         .prepare(`INSERT INTO users (email, name, role, career_level, password_hash, created_at) VALUES (?, ?, 'admin', 'direktor', ?, ?)`)
         .run(email, process.env.BOOTSTRAP_ADMIN_NAME ?? 'Administrator', NO_PASSWORD, new Date().toISOString()).lastInsertRowid,
     );
-    const inv = createInvite(db, id, null);
+    // Optional vorab festgelegter Link-Schlüssel (BOOTSTRAP_INVITE_TOKEN), damit der erste Link
+    // ohne Server-Zugriff bekannt ist. Gespeichert wird – wie immer – nur der Hash; einmal nutzbar, 14 Tage gültig.
+    const preset = process.env.BOOTSTRAP_INVITE_TOKEN?.trim();
+    const inv = createInvite(db, id, null, 'einladung', preset && /^[A-Za-z0-9_-]{24,}$/.test(preset) ? preset : undefined);
     const base = (process.env.PUBLIC_URL ?? `http://localhost:${cfg.port}`).replace(/\/$/, '');
     console.log('\n  ════════════════════════════════════════════════════════════');
     console.log(`  Ersteinrichtung: Admin-Zugang für ${email} angelegt.`);
