@@ -1,6 +1,5 @@
 # Struktur Cockpit auf einem eigenen Server (z. B. Hetzner Cloud, Standort Deutschland)
 #  - app   : das CRM (Daten im Docker-Volume „crm-daten“ → /var/data)
-#  - demo  : getrennte Vorführ-Instanz mit FIKTIVEN Daten (eigene Datenbank, jede Nacht frisch)
 #  - caddy : Webserver davor, besorgt und erneuert das HTTPS-Zertifikat automatisch (Let's Encrypt)
 # Start:  docker compose up -d --build     (im Ordner deploy/hetzner, Werte in .env)
 name: struktur-cockpit
@@ -27,37 +26,16 @@ services:
       timeout: 5s
       retries: 3
 
-  # Vorführ-Instanz: eigene Datenbank im Volume „demo-daten“, keine Verbindung zu den echten Daten.
-  demo:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_PATH: /var/data/demo.sqlite
-      DEMO_INSTANCE: "true"
-      BACKUPS: "off"
-      TRUST_PROXY: "1"
-      COOKIE_SECURE: "true"
-      PUBLIC_URL: https://${DEMO_DOMAIN}
-      APP_NAME: Struktur Cockpit (Demo)
-    volumes:
-      - demo-daten:/var/data
-    expose:
-      - "3001"
-
   caddy:
     image: caddy:2
     restart: unless-stopped
     depends_on:
       - app
-      - demo
     ports:
       - "80:80"
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN}
-      DEMO_DOMAIN: ${DEMO_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -65,6 +43,5 @@ services:
 
 volumes:
   crm-daten:
-  demo-daten:
   caddy-data:
   caddy-config:

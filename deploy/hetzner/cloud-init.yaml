@@ -14,7 +14,6 @@ write_files:
     content: |
       # ===== BITTE AUSFÜLLEN =====================================================
       DOMAIN=cockpit.beispiel.de
-      DEMO_DOMAIN=demo.beispiel.de
       ADMIN_EMAIL=tom@beispiel.de
       ADMIN_NAME=Tom
       GITHUB_TOKEN=github_pat_HIER_EINFUEGEN
@@ -65,7 +64,6 @@ write_files:
       echo "-- 6. Konfiguration"
       cat > /opt/struktur-cockpit/deploy/hetzner/.env <<EOF
       DOMAIN=${DOMAIN}
-      DEMO_DOMAIN=${DEMO_DOMAIN}
       BOOTSTRAP_ADMIN_EMAIL=${ADMIN_EMAIL}
       BOOTSTRAP_ADMIN_NAME=${ADMIN_NAME}
       BOOTSTRAP_INVITE_TOKEN=${INVITE_TOKEN}

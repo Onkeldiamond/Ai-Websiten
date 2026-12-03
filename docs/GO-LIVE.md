@@ -7,15 +7,6 @@ Der Server richtet sich beim Anlegen **selbst** ein (Datei `deploy/hetzner/cloud
 automatische Sicherheitsupdates, Firewall (nur SSH/HTTP/HTTPS), Schutz gegen Passwort-Raten,
 Docker, HTTPS-Zertifikat (Let's Encrypt, automatische Verlängerung) und das CRM.
 
-Auf demselben Server laufen zwei getrennte Instanzen:
-
-| Adresse | Inhalt | Daten |
-|---|---|---|
-| `cockpit.<domain>` | Toms echtes CRM | eigene Datenbank, tägliche Sicherung |
-| `demo.<domain>` | Vorführ-Demo (drei Ansichten, Demo-Zugänge auf der Anmeldeseite) | eigene Datenbank, nur fiktive Daten, jede Nacht frisch aufgebaut, für Suchmaschinen gesperrt |
-
-Die Demo hat keine Verbindung zu den echten Daten. In der Demo nie echte Kundendaten eintragen – sie ist mit öffentlich sichtbaren Demo-Zugängen erreichbar.
-
 Geprüft: Dieser Aufbau (CRM + Caddy über `docker compose`) wurde vollständig mit HTTPS, Einladungslink,
 Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 
@@ -27,7 +18,7 @@ Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 |---|---|---|---|
 | 1 | **Hetzner-Konto** | hetzner.com → „Cloud“ → Registrieren | Identitätsprüfung kann etwas dauern. |
 | 2 | **AV-Vertrag mit Hetzner** | Hetzner-Kundenkonto (accounts.hetzner.com) → Bereich zum Auftragsverarbeitungsvertrag | Online abschließen; Verantwortlicher ist, wer die Kundendaten verantwortet (mit Tom klären). |
-| 3 | **Eine Domain** | beim Domain-Anbieter von Tom oder dir | Zwei Subdomains davon: `cockpit.` und `demo.`. Ohne Domain gibt es kein gültiges HTTPS. Domains mit Umlaut in der Punycode-Schreibweise eintragen (z. B. `vermögen-neu-denken.com` → `xn--vermgen-neu-denken-g3b.com`). |
+| 3 | **Eine Domain** | beim Domain-Anbieter von Tom oder dir | Eine Subdomain davon, z. B. `cockpit.`. Ohne Domain gibt es kein gültiges HTTPS. Domains mit Umlaut in der Punycode-Schreibweise eintragen (z. B. `vermögen-neu-denken.com` → `xn--vermgen-neu-denken-g3b.com`). |
 | 4 | **GitHub-Lesezugriff für den Server** | github.com → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate | Resource owner: **Onkeldiamond** · Repository access: **Only select repositories → Ai-Websiten** · Permissions: **Contents: Read-only** · Gültigkeit z. B. 1 Jahr. Token kopieren (beginnt mit `github_pat_`). |
 | 5 | **Toms Login-E-Mail und Name** | – | wird der erste Admin-Zugang |
 
@@ -45,7 +36,6 @@ Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 8. **Cloud config:** den kompletten Inhalt von `deploy/hetzner/cloud-init.yaml` einfügen und oben **nur die Werte** im Abschnitt „BITTE AUSFÜLLEN“ ersetzen:
    ```
    DOMAIN=cockpit.toms-domain.de
-   DEMO_DOMAIN=demo.toms-domain.de
    ADMIN_EMAIL=toms@email.de
    ADMIN_NAME=Tom Weigl
    GITHUB_TOKEN=github_pat_…
@@ -58,10 +48,10 @@ Neustart mit Datenerhalt, Notfall-Link und Sicherung getestet.
 
 ## 3. Domain auf den Server zeigen lassen
 
-Beim Domain-Anbieter **zwei A-Einträge** anlegen: `cockpit` → IPv4-Adresse des Servers und `demo` → dieselbe Adresse
-(optional zusätzlich AAAA-Einträge mit der IPv6-Adresse).
+Beim Domain-Anbieter einen **A-Eintrag** anlegen: `cockpit` → IPv4-Adresse des Servers
+(optional zusätzlich einen AAAA-Eintrag mit der IPv6-Adresse).
 
-Bei IONOS: Domains & SSL → Domain → **DNS** → Eintrag hinzufügen → Typ **A**, Hostname `cockpit`, Zeigt auf: IPv4-Adresse → Speichern; dasselbe für `demo`.
+Bei IONOS: Domains & SSL → Domain → **DNS** → Eintrag hinzufügen → Typ **A**, Hostname `cockpit`, Zeigt auf: IPv4-Adresse → Speichern.
 Zeigt die Domain dort auf fremde Nameserver, müssen die Einträge bei diesem Anbieter angelegt werden.
 Das HTTPS-Zertifikat holt sich der Server automatisch, sobald der Eintrag wirkt (wenige Minuten bis wenige Stunden).
 
